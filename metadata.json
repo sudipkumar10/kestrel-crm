@@ -1,0 +1,6 @@
+{
+  "name": "Kestrel CRM",
+  "description": "Enterprise 24/7 AI Sales & Support CRM workspace with pipeline management, omnichannel inbox, knowledge base, and automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
