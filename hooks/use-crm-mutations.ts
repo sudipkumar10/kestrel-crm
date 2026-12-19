@@ -1857,12 +1857,14 @@ export function useTestN8nWebhookMutation() {
         error?: string;
         error_message?: string | null;
         mode?: "live_n8n" | "simulation";
+        signed?: boolean;
         http_status?: number;
         duration_ms?: number;
         target_url?: string | null;
         response_payload?: Record<string, unknown>;
         log_id?: string | null;
         workflow_id?: string | null;
+        warning?: string | null;
       };
       if (!response.ok || !json.ok) {
         throw new Error(

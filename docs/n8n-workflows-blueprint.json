@@ -7,11 +7,57 @@
       "X-Kestrel-Signature: sha256=<HMAC_HEX>",
       "X-Kestrel-Timestamp: <ISO8601>",
       "X-Kestrel-Workspace-Id: <UUID>",
+      "X-Kestrel-Event: <test|ingest|playground|resync>",
       "Authorization: Bearer <N8N_WEBHOOK_SECRET>"
     ],
     "callback_endpoint": "{{ $env.KESTREL_APP_URL }}/api/n8n/callbacks/ingest"
   },
   "workflows": [
+    {
+      "name": "Kestrel - Handshake Test (kestrel-test)",
+      "active": true,
+      "nodes": [
+        {
+          "id": "handshake-webhook",
+          "name": "Webhook Trigger",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 2,
+          "position": [240, 300],
+          "parameters": {
+            "httpMethod": "POST",
+            "path": "kestrel-test",
+            "responseMode": "responseNode",
+            "options": {}
+          }
+        },
+        {
+          "id": "handshake-respond",
+          "name": "Respond to Webhook",
+          "type": "n8n-nodes-base.respondToWebhook",
+          "typeVersion": 1.1,
+          "position": [520, 300],
+          "parameters": {
+            "respondWith": "json",
+            "responseCode": 200,
+            "responseBody": "={{ JSON.stringify({ ok: true, service: 'n8n-cloud', workflow: 'kestrel-test', event: $json.body?.event || $json.headers?.['x-kestrel-event'] || 'test', workspace_id: $json.body?.workspace_id || $json.headers?.['x-kestrel-workspace-id'] || null, has_signature: Boolean($json.headers?.['x-kestrel-signature']), has_authorization: Boolean($json.headers?.authorization), received_at: new Date().toISOString() }) }}",
+            "options": {}
+          }
+        }
+      ],
+      "connections": {
+        "Webhook Trigger": {
+          "main": [
+            [
+              {
+                "node": "Respond to Webhook",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
+    },
     {
       "name": "Kestrel - Knowledge RAG Ingestion",
       "active": true,

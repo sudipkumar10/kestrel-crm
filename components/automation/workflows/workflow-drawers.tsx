@@ -770,6 +770,7 @@ function WebhookTestModalBody({
     JSON.stringify(endpoint.samplePayload, null, 2)
   );
   const [responseJson, setResponseJson] = React.useState<string | null>(null);
+  const [responseIsError, setResponseIsError] = React.useState(false);
   const [parseError, setParseError] = React.useState<string | null>(null);
 
   const handleSendTest = () => {
@@ -792,13 +793,17 @@ function WebhookTestModalBody({
       },
       {
         onSuccess: (res) => {
+          setResponseIsError(false);
           setResponseJson(
             JSON.stringify(
               {
                 status: res.http_status ?? 200,
                 mode: res.mode ?? "simulation",
+                signed: res.signed ?? false,
+                targetUrl: res.target_url ?? undefined,
                 durationMs: res.duration_ms ?? 120,
                 logId: res.log_id ?? undefined,
+                warning: res.warning ?? undefined,
                 response: res.response_payload ?? {},
               },
               null,
@@ -821,12 +826,13 @@ function WebhookTestModalBody({
           );
 
           onToast(
-            `${res.mode === "live_n8n" ? "Live n8n" : "Gateway"} ${
+            `${res.mode === "live_n8n" ? "Live n8n" : "Simulation"} ${
               res.http_status ?? 200
             } OK on ${endpoint.name} (${res.duration_ms ?? 120}ms)`
           );
         },
         onError: (err) => {
+          setResponseIsError(true);
           setResponseJson(
             JSON.stringify(
               {
@@ -848,7 +854,8 @@ function WebhookTestModalBody({
       <DialogHeader>
         <DialogTitle>Test Webhook Endpoint</DialogTitle>
         <DialogDescription className="font-mono text-xs break-all">
-          POST {endpoint.url} · {endpoint.authHeaderStatus}
+          POST {endpoint.url || "<N8N_BASE_URL>/webhook/kestrel-test"} ·{" "}
+          {endpoint.authHeaderStatus}
         </DialogDescription>
       </DialogHeader>
 
@@ -874,7 +881,13 @@ function WebhookTestModalBody({
             n8n Gateway Response
           </label>
           {responseJson ? (
-            <pre className="h-[234px] overflow-auto rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 font-mono text-[11px] leading-relaxed text-foreground">
+            <pre
+              className={`h-[234px] overflow-auto rounded-md border p-3 font-mono text-[11px] leading-relaxed ${
+                responseIsError
+                  ? "border-destructive/35 bg-destructive/10 text-destructive"
+                  : "border-emerald-500/30 bg-emerald-500/5 text-foreground"
+              }`}
+            >
               {responseJson}
             </pre>
           ) : (

@@ -246,9 +246,15 @@ function SettingsViewBody({
     settings.n8nResyncWebhookUrl
   );
   const [webhookTestStatus, setWebhookTestStatus] = React.useState<
-    "idle" | "testing" | "ok"
+    "idle" | "testing" | "ok" | "simulation" | "error"
   >("idle");
   const [webhookLatencyMs, setWebhookLatencyMs] = React.useState<number>(118);
+  const [webhookTestMessage, setWebhookTestMessage] = React.useState<
+    string | null
+  >(null);
+  const [webhookTestTargetUrl, setWebhookTestTargetUrl] = React.useState<
+    string | null
+  >(null);
 
   React.useEffect(() => {
     const timers = timersRef.current;
@@ -273,12 +279,10 @@ function SettingsViewBody({
       defaultModel,
       byokOpenAiKey,
       byokAnthropicKey,
-      n8nBaseUrl: n8nBaseUrl.trim() || settings.n8nBaseUrl,
-      n8nIngestionWebhookUrl:
-        n8nIngestionUrl.trim() || settings.n8nIngestionWebhookUrl,
-      n8nChatWebhookUrl: n8nChatUrl.trim() || settings.n8nChatWebhookUrl,
-      n8nResyncWebhookUrl:
-        n8nResyncUrl.trim() || settings.n8nResyncWebhookUrl,
+      n8nBaseUrl: n8nBaseUrl.trim(),
+      n8nIngestionWebhookUrl: n8nIngestionUrl.trim(),
+      n8nChatWebhookUrl: n8nChatUrl.trim(),
+      n8nResyncWebhookUrl: n8nResyncUrl.trim(),
     };
   }, [
     aiDefaultTone,
@@ -334,30 +338,46 @@ function SettingsViewBody({
 
   const handleTestWebhookConnection = () => {
     setWebhookTestStatus("testing");
+    setWebhookTestMessage(null);
+    setWebhookTestTargetUrl(null);
     testWebhookMutation.mutate(
       {
         endpointName: "Admin Settings n8n Gateway",
-        webhookUrl: n8nChatUrl.trim() || n8nBaseUrl.trim() || undefined,
         triggerSource: "Admin Settings · Connection Test",
         payload: {
           event: "kestrel.settings.ping",
-          n8n_base_url: n8nBaseUrl.trim(),
+          n8n_base_url: n8nBaseUrl.trim() || null,
         },
       },
       {
         onSuccess: (res) => {
           const latency = res.duration_ms ?? 95;
           setWebhookLatencyMs(latency);
-          setWebhookTestStatus("ok");
-          toast.success(
-            "n8n gateway healthy",
-            `${latency}ms round-trip (${res.http_status ?? 200} OK · ${
-              res.mode === "live_n8n" ? "live n8n" : "simulation"
-            }).`
-          );
+          setWebhookTestTargetUrl(res.target_url ?? null);
+          if (res.mode === "live_n8n") {
+            setWebhookTestStatus("ok");
+            setWebhookTestMessage(res.warning ?? null);
+            toast.success(
+              "n8n gateway healthy",
+              `${latency}ms round-trip (${res.http_status ?? 200} OK · live n8n).`
+            );
+          } else {
+            setWebhookTestStatus("simulation");
+            setWebhookTestMessage(
+              res.warning ??
+                "Simulated response: set N8N_BASE_URL on the server or save your n8n Instance Base URL below to hit a live workflow."
+            );
+            toast.info(
+              "Simulation mode",
+              "No live N8N_BASE_URL or workspace n8n_base_url resolved."
+            );
+          }
         },
-        onError: () => {
-          setWebhookTestStatus("idle");
+        onError: (err) => {
+          setWebhookTestStatus("error");
+          setWebhookTestMessage(
+            err instanceof Error ? err.message : "Webhook test failed."
+          );
         },
       }
     );
@@ -1086,11 +1106,23 @@ function SettingsViewBody({
                   chat triage, and scheduled knowledge sync.
                 </CardDescription>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {webhookTestStatus === "ok" && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                     <Activity className="h-3 w-3" />
-                    <span>200 OK · {webhookLatencyMs}ms</span>
+                    <span>Live 200 OK · {webhookLatencyMs}ms</span>
+                  </span>
+                )}
+                {webhookTestStatus === "simulation" && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                    <Activity className="h-3 w-3" />
+                    <span>Simulation · No live URL</span>
+                  </span>
+                )}
+                {webhookTestStatus === "error" && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-destructive/35 bg-destructive/10 px-2 py-1 font-mono text-[11px] font-medium text-destructive">
+                    <Activity className="h-3 w-3" />
+                    <span>Connection Failed</span>
                   </span>
                 )}
                 <Button
@@ -1110,7 +1142,24 @@ function SettingsViewBody({
               </div>
             </CardHeader>
 
-            <CardContent className="pt-5">
+            <CardContent className="pt-5 space-y-4">
+              {webhookTestMessage && (
+                <div
+                  role="status"
+                  className={`max-w-2xl rounded-md border px-3.5 py-2.5 text-xs ${
+                    webhookTestStatus === "error"
+                      ? "border-destructive/35 bg-destructive/10 text-destructive"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  }`}
+                >
+                  {webhookTestMessage}
+                </div>
+              )}
+              {webhookTestStatus === "ok" && webhookTestTargetUrl && (
+                <p className="max-w-2xl font-mono text-[11px] text-muted-foreground break-all">
+                  Verified handshake target: {webhookTestTargetUrl}
+                </p>
+              )}
               <form
                 onSubmit={handleSaveN8nSettings}
                 className="space-y-4 max-w-2xl"
@@ -1120,45 +1169,48 @@ function SettingsViewBody({
                     n8n Instance Base URL
                   </label>
                   <Input
-                    required
                     value={n8nBaseUrl}
                     onChange={(e) => setN8nBaseUrl(e.target.value)}
+                    placeholder="https://your-instance.app.n8n.cloud"
                     className="h-9 font-mono text-xs"
                   />
+                  <p className="text-[11px] text-muted-foreground">
+                    Used to resolve <span className="font-mono">/webhook/kestrel-test</span> when server env vars are not set. Trailing slashes are trimmed automatically.
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
-                    Knowledge Ingestion Webhook URL
+                    Knowledge Ingestion Webhook URL (Optional)
                   </label>
                   <Input
-                    required
                     value={n8nIngestionUrl}
                     onChange={(e) => setN8nIngestionUrl(e.target.value)}
+                    placeholder="Defaults to <base>/webhook/kestrel-ingest"
                     className="h-9 font-mono text-xs"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
-                    24/7 Support & Lead Triage Webhook URL
+                    24/7 Support & Lead Triage Webhook URL (Optional)
                   </label>
                   <Input
-                    required
                     value={n8nChatUrl}
                     onChange={(e) => setN8nChatUrl(e.target.value)}
+                    placeholder="Defaults to <base>/webhook/kestrel-playground"
                     className="h-9 font-mono text-xs"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
-                    Scheduled Knowledge Re-sync Webhook URL
+                    Scheduled Knowledge Re-sync Webhook URL (Optional)
                   </label>
                   <Input
-                    required
                     value={n8nResyncUrl}
                     onChange={(e) => setN8nResyncUrl(e.target.value)}
+                    placeholder="Defaults to <base>/webhook/kestrel-resync"
                     className="h-9 font-mono text-xs"
                   />
                 </div>

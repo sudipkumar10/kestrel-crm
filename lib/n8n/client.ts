@@ -37,6 +37,7 @@ export interface N8nDispatchResult {
   targetUrl: string | null;
   httpStatus: number;
   durationMs: number;
+  signed: boolean;
   responseBody: Record<string, unknown> | null;
   errorMessage: string | null;
 }
@@ -236,11 +237,19 @@ export async function resolveWorkspaceN8nConfig(
     }
   }
 
-  const baseUrl = envBase || dbSecrets?.n8n_base_url || null;
+  const rawBaseUrl = envBase || dbSecrets?.n8n_base_url || null;
+  const baseUrl = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, "") : null;
+  const joinBaseAndPath = (base: string, path: string) =>
+    `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
   const buildFromBase = (path: string) =>
     baseUrl && !isPlaceholderN8nUrl(baseUrl)
-      ? `${baseUrl.replace(/\/+$/, "")}${path}`
+      ? joinBaseAndPath(baseUrl, path)
       : null;
+
+  const rawDbSecret = dbSecrets?.n8n_webhook_hmac_secret_ciphertext?.trim() || null;
+  // Never pass an encrypted v1:... envelope as a plaintext HMAC key
+  const usableDbSecret =
+    rawDbSecret && !rawDbSecret.startsWith("v1:") ? rawDbSecret : null;
 
   return {
     baseUrl,
@@ -257,9 +266,28 @@ export async function resolveWorkspaceN8nConfig(
       dbSecrets?.n8n_resync_webhook_url ||
       buildFromBase("/webhook/kestrel-resync"),
     testUrl: envTest || buildFromBase("/webhook/kestrel-test"),
-    webhookSecret:
-      envSecret || dbSecrets?.n8n_webhook_hmac_secret_ciphertext || null,
+    webhookSecret: envSecret || usableDbSecret || null,
   };
+}
+
+function buildN8nHttpErrorMessage(
+  status: number,
+  parsedBody: Record<string, unknown> | null,
+  targetUrl: string
+): string {
+  const detail =
+    (typeof parsedBody?.message === "string" && parsedBody.message.trim()) ||
+    (typeof parsedBody?.hint === "string" && parsedBody.hint.trim()) ||
+    (typeof parsedBody?.error === "string" && parsedBody.error.trim()) ||
+    "";
+  const detailSuffix = detail ? ` — ${detail}` : "";
+  if (status === 404) {
+    return `n8n webhook returned HTTP 404 for ${targetUrl}. Ensure the workflow is Active in n8n Cloud and uses the Production /webhook/ path (not /webhook-test/).${detailSuffix}`;
+  }
+  if (status === 401 || status === 403) {
+    return `n8n webhook returned HTTP ${status} for ${targetUrl}. Verify N8N_WEBHOOK_SECRET and auth headers in n8n.${detailSuffix}`;
+  }
+  return `n8n webhook returned HTTP ${status}${detailSuffix}`;
 }
 
 export async function dispatchN8nWebhook(params: {
@@ -280,7 +308,7 @@ export async function dispatchN8nWebhook(params: {
       ? config.playgroundUrl
       : params.kind === "resync"
       ? config.resyncUrl
-      : config.testUrl || config.ingestUrl || config.playgroundUrl);
+      : config.testUrl);
 
   if (!candidateUrl || isPlaceholderN8nUrl(candidateUrl)) {
     return {
@@ -289,6 +317,7 @@ export async function dispatchN8nWebhook(params: {
       targetUrl: candidateUrl ?? null,
       httpStatus: 200,
       durationMs: Math.max(45, Date.now() - startedAt),
+      signed: false,
       responseBody: null,
       errorMessage: null,
     };
@@ -305,18 +334,19 @@ export async function dispatchN8nWebhook(params: {
       targetUrl: candidateUrl,
       httpStatus: 400,
       durationMs: Math.max(10, Date.now() - startedAt),
+      signed: false,
       responseBody: null,
       errorMessage: validation.reason,
     };
   }
 
+  const timestamp = new Date().toISOString();
   const bodyJson = JSON.stringify({
     ...params.payload,
     workspace_id: params.workspaceId,
-    dispatched_at: new Date().toISOString(),
+    dispatched_at: timestamp,
   });
 
-  const timestamp = new Date().toISOString();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Kestrel-Timestamp": timestamp,
@@ -324,6 +354,7 @@ export async function dispatchN8nWebhook(params: {
     "X-Kestrel-Event": params.kind,
   };
 
+  const hasSecret = Boolean(config.webhookSecret);
   if (config.webhookSecret) {
     headers["X-Kestrel-Signature"] = `sha256=${signN8nPayload(
       bodyJson,
@@ -363,8 +394,13 @@ export async function dispatchN8nWebhook(params: {
         targetUrl: validation.url.toString(),
         httpStatus: response.status,
         durationMs,
+        signed: hasSecret,
         responseBody: parsedBody,
-        errorMessage: `n8n webhook returned HTTP ${response.status}`,
+        errorMessage: buildN8nHttpErrorMessage(
+          response.status,
+          parsedBody,
+          validation.url.toString()
+        ),
       };
     }
 
@@ -374,6 +410,7 @@ export async function dispatchN8nWebhook(params: {
       targetUrl: validation.url.toString(),
       httpStatus: response.status,
       durationMs,
+      signed: hasSecret,
       responseBody: parsedBody,
       errorMessage: null,
     };
@@ -387,6 +424,7 @@ export async function dispatchN8nWebhook(params: {
       targetUrl: validation.url.toString(),
       httpStatus: 502,
       durationMs,
+      signed: hasSecret,
       responseBody: null,
       errorMessage: message,
     };
