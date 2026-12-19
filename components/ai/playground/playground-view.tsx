@@ -52,9 +52,13 @@ interface PlaygroundMessage {
   markdown: string;
   presetLabel?: string;
   result?: SimulatedRagResult;
+  mode?: "live_n8n" | "simulation";
+  signed?: boolean;
 }
 
 const MODELS = [
+  "gemini-helium",
+  "gemini-3.5-flash-lite",
   "GPT-4o-mini (Optimized for RAG)",
   "Claude 3.5 Sonnet",
   "GPT-4o",
@@ -200,6 +204,8 @@ function PlaygroundViewBody({
       role: "ai",
       markdown: initialSim.replyMarkdown,
       result: initialSim,
+      mode: "simulation",
+      signed: false,
     },
   ]);
 
@@ -246,6 +252,8 @@ function PlaygroundViewBody({
               role: "ai",
               markdown: res.replyMarkdown,
               result: res,
+              mode: res.mode,
+              signed: res.signed,
             },
           ]);
         },
@@ -261,13 +269,30 @@ function PlaygroundViewBody({
     }
   };
 
-  const latestResult = React.useMemo<SimulatedRagResult>(() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const res = messages[i]?.result;
-      if (res) return res;
+  let latestMeta: {
+    result: SimulatedRagResult;
+    mode: "live_n8n" | "simulation";
+    signed: boolean;
+  } = { result: initialSim, mode: "simulation", signed: false };
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m?.result) {
+      latestMeta = {
+        result: m.result,
+        mode: m.mode ?? "simulation",
+        signed: Boolean(m.signed),
+      };
+      break;
     }
-    return initialSim;
-  }, [messages, initialSim]);
+  }
+  const latestResult = latestMeta.result;
+
+  const modelOptions = React.useMemo(() => {
+    if (savedPersona.model && !MODELS.includes(savedPersona.model)) {
+      return [savedPersona.model, ...MODELS];
+    }
+    return MODELS;
+  }, [savedPersona.model]);
 
   const presetComparison = React.useMemo(
     () =>
@@ -369,9 +394,13 @@ function PlaygroundViewBody({
                 aria-label="Playground LLM model"
                 className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
               >
-                {MODELS.map((m) => (
+                {modelOptions.map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {m === "gemini-helium"
+                      ? "gemini-helium (Free Tier)"
+                      : m === "gemini-3.5-flash-lite"
+                      ? "gemini-3.5-flash-lite (Free Tier)"
+                      : m}
                   </option>
                 ))}
               </select>
@@ -520,10 +549,25 @@ function PlaygroundViewBody({
                           : "Test User"}
                       </span>
                       {m.result && (
-                        <span className="font-mono tabular-nums">
-                          · {m.result.latencyMs}ms ·{" "}
-                          {Math.round(m.result.confidence * 100)}% conf
-                        </span>
+                        <>
+                          <span
+                            className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                              m.mode === "live_n8n"
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                            }`}
+                          >
+                            {m.mode === "live_n8n"
+                              ? m.signed
+                                ? "Live n8n · Signed"
+                                : "Live n8n"
+                              : "Simulation"}
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            · {m.result.latencyMs}ms ·{" "}
+                            {Math.round(m.result.confidence * 100)}% conf
+                          </span>
+                        </>
                       )}
                     </div>
 
@@ -592,6 +636,14 @@ function PlaygroundViewBody({
                   </div>
                 </div>
               )}
+              {playgroundMutation.isError && (
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+                  <span className="font-semibold">Live RAG query failed: </span>
+                  {playgroundMutation.error instanceof Error
+                    ? playgroundMutation.error.message
+                    : "Unable to complete request."}
+                </div>
+              )}
             </div>
 
             <form
@@ -628,16 +680,27 @@ function PlaygroundViewBody({
               <CardTitle className="text-sm">
                 Retrieval & Payload Inspector
               </CardTitle>
-              <span
-                className={`rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
-                  latestResult.confidence >=
-                  effectivePersona.confidenceThreshold
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                    : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                }`}
-              >
-                {Math.round(latestResult.confidence * 100)}% Confidence
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
+                    latestMeta.mode === "live_n8n"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                  }`}
+                >
+                  {latestMeta.mode === "live_n8n" ? "Live n8n" : "Simulation"}
+                </span>
+                <span
+                  className={`rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
+                    latestResult.confidence >=
+                    effectivePersona.confidenceThreshold
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                  }`}
+                >
+                  {Math.round(latestResult.confidence * 100)}% Confidence
+                </span>
+              </div>
             </div>
 
             <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1 w-fit">

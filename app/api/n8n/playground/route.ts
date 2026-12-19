@@ -165,35 +165,198 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  if (
-    dispatch.mode === "live_n8n" &&
-    !dispatch.errorMessage &&
-    dispatch.responseBody &&
-    (typeof dispatch.responseBody.reply_markdown === "string" ||
-      typeof dispatch.responseBody.reply === "string")
-  ) {
+  if (dispatch.httpStatus === 400 && dispatch.errorMessage) {
+    return NextResponse.json(
+      {
+        ok: false,
+        mode: dispatch.mode,
+        signed: false,
+        target_url: dispatch.targetUrl,
+        error: dispatch.errorMessage,
+        error_message: dispatch.errorMessage,
+      },
+      { status: 400 }
+    );
+  }
+
+  if (dispatch.mode === "live_n8n") {
+    if (dispatch.errorMessage) {
+      const logResult = await logN8nExecution({
+        workspaceId: access.workspaceId,
+        triggerTypeHint: "webhook",
+        nameHint: "triage",
+        status: "failed",
+        triggerSource: `Test Playground · ${input.preset_label ?? "Custom Query"}`,
+        durationMs: dispatch.durationMs,
+        requestPayload: {
+          prompt: input.prompt,
+          model: persona.model,
+          top_k: persona.topK,
+          target_url: dispatch.targetUrl,
+          signed: dispatch.signed,
+        },
+        responsePayload: {
+          mode: "live_n8n",
+          signed: dispatch.signed,
+          http_status: dispatch.httpStatus,
+          body: dispatch.responseBody ?? null,
+        },
+        errorMessage: dispatch.errorMessage,
+      });
+
+      const warning =
+        !logResult.logId && !access.isDemoMode
+          ? "No workflow record exists in n8n_workflows for this workspace, so this failed run was not written to n8n_execution_logs."
+          : null;
+
+      return NextResponse.json(
+        {
+          ok: false,
+          mode: "live_n8n",
+          signed: dispatch.signed,
+          target_url: dispatch.targetUrl,
+          log_id: logResult.logId,
+          warning,
+          error: dispatch.errorMessage,
+          error_message: dispatch.errorMessage,
+        },
+        { status: 502 }
+      );
+    }
+
     const body = dispatch.responseBody;
+    const hasReply =
+      body &&
+      (typeof body.reply_markdown === "string" || typeof body.reply === "string");
+
+    if (!hasReply) {
+      const formatError =
+        "n8n playground workflow returned HTTP 200 without a string 'reply_markdown' or 'reply' field.";
+      const logResult = await logN8nExecution({
+        workspaceId: access.workspaceId,
+        triggerTypeHint: "webhook",
+        nameHint: "triage",
+        status: "failed",
+        triggerSource: `Test Playground · ${input.preset_label ?? "Custom Query"}`,
+        durationMs: dispatch.durationMs,
+        requestPayload: {
+          prompt: input.prompt,
+          model: persona.model,
+          top_k: persona.topK,
+          target_url: dispatch.targetUrl,
+          signed: dispatch.signed,
+        },
+        responsePayload: {
+          mode: "live_n8n",
+          signed: dispatch.signed,
+          http_status: dispatch.httpStatus,
+          body: body ?? null,
+        },
+        errorMessage: formatError,
+      });
+
+      const warning =
+        !logResult.logId && !access.isDemoMode
+          ? "No workflow record exists in n8n_workflows for this workspace, so this failed run was not written to n8n_execution_logs."
+          : null;
+
+      return NextResponse.json(
+        {
+          ok: false,
+          mode: "live_n8n",
+          signed: dispatch.signed,
+          target_url: dispatch.targetUrl,
+          log_id: logResult.logId,
+          warning,
+          error: formatError,
+          error_message: formatError,
+        },
+        { status: 502 }
+      );
+    }
+
     const replyMarkdown =
       (typeof body.reply_markdown === "string"
         ? body.reply_markdown
         : (body.reply as string)) ?? "";
-    const confidence =
-      typeof body.confidence === "number" ? body.confidence : 0.9;
-    const citations = Array.isArray(body.citations) ? body.citations : [];
-    const retrievedChunks = Array.isArray(body.retrieved_chunks)
+    const rawConfidence =
+      typeof body.confidence === "number" && Number.isFinite(body.confidence)
+        ? body.confidence
+        : 0.9;
+    const confidence = Math.max(0, Math.min(1, rawConfidence));
+
+    const rawCitations = Array.isArray(body.citations) ? body.citations : [];
+    const citations = rawCitations
+      .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
+      .map((c, idx) => ({
+        sourceId: String(c.sourceId ?? c.source_id ?? `cite-${idx + 1}`),
+        title: String(c.title ?? c.source_name ?? c.name ?? "Knowledge Source"),
+        relevance: Math.max(
+          0,
+          Math.min(
+            1,
+            typeof c.relevance === "number" && Number.isFinite(c.relevance)
+              ? c.relevance
+              : typeof c.similarity === "number" && Number.isFinite(c.similarity)
+              ? c.similarity
+              : confidence
+          )
+        ),
+      }));
+
+    const rawChunks = Array.isArray(body.retrieved_chunks)
       ? body.retrieved_chunks
       : [];
+    const retrievedChunks = rawChunks
+      .filter((ch): ch is Record<string, unknown> => Boolean(ch && typeof ch === "object"))
+      .map((ch, idx) => {
+        const text = String(ch.text ?? ch.content ?? "");
+        const meta =
+          ch.metadata && typeof ch.metadata === "object"
+            ? (ch.metadata as Record<string, unknown>)
+            : null;
+        return {
+          id: String(ch.id ?? `chunk-${idx + 1}`),
+          sourceId: String(ch.sourceId ?? ch.source_id ?? "unknown"),
+          chunkIndex:
+            typeof ch.chunkIndex === "number"
+              ? ch.chunkIndex
+              : typeof ch.chunk_index === "number"
+              ? ch.chunk_index
+              : idx + 1,
+          text,
+          sectionTag: String(
+            ch.sectionTag ?? ch.section_tag ?? meta?.sectionTag ?? "pgvector"
+          ),
+          tokens:
+            typeof ch.tokens === "number"
+              ? ch.tokens
+              : typeof meta?.tokens === "number"
+              ? meta.tokens
+              : Math.max(1, Math.round(text.length / 4)),
+          similarity: Math.max(
+            0,
+            Math.min(
+              1,
+              typeof ch.similarity === "number" && Number.isFinite(ch.similarity)
+                ? ch.similarity
+                : confidence
+            )
+          ),
+        };
+      });
+
     const triggeredActions = Array.isArray(body.triggered_actions)
-      ? body.triggered_actions
+      ? body.triggered_actions.map((a) => String(a))
       : body.triggered_action
       ? [String(body.triggered_action)]
       : [];
     const tokensUsed =
-      typeof body.tokens_used === "number"
+      typeof body.tokens_used === "number" && Number.isFinite(body.tokens_used)
         ? body.tokens_used
         : Math.max(120, Math.round(replyMarkdown.length / 4));
 
-    await logN8nExecution({
+    const logResult = await logN8nExecution({
       workspaceId: access.workspaceId,
       triggerTypeHint: "webhook",
       nameHint: "triage",
@@ -204,18 +367,31 @@ export async function POST(req: NextRequest) {
         prompt: input.prompt,
         model: persona.model,
         top_k: persona.topK,
+        target_url: dispatch.targetUrl,
+        signed: dispatch.signed,
       },
       responsePayload: {
         mode: "live_n8n",
+        signed: dispatch.signed,
         confidence,
         citations_count: citations.length,
+        retrieved_chunks_count: retrievedChunks.length,
         triggered_actions: triggeredActions,
       },
     });
 
+    const warning =
+      !logResult.logId && !access.isDemoMode
+        ? "No workflow record exists in n8n_workflows for this workspace, so this run was not written to n8n_execution_logs."
+        : null;
+
     return NextResponse.json({
       ok: true,
       mode: "live_n8n",
+      signed: dispatch.signed,
+      target_url: dispatch.targetUrl,
+      log_id: logResult.logId,
+      warning,
       reply_markdown: replyMarkdown,
       citations,
       confidence,
@@ -224,11 +400,14 @@ export async function POST(req: NextRequest) {
       triggered_actions: triggeredActions,
       triggered_action: triggeredActions[0] ?? null,
       retrieved_chunks: retrievedChunks,
-      debug_payload: body.debug_payload ?? body,
+      debug_payload:
+        body.debug_payload && typeof body.debug_payload === "object"
+          ? body.debug_payload
+          : body,
     });
   }
 
-  // Fallback to server-side RAG engine grounded on live workspace chunks & persona
+  // Fallback to server-side RAG engine ONLY when no live n8n playground webhook is configured
   const sim = evaluateServerRagTurn({
     prompt: input.prompt,
     persona,
@@ -239,24 +418,24 @@ export async function POST(req: NextRequest) {
 
   const triggeredActions = sim.triggeredAction ? [sim.triggeredAction] : [];
 
-  await logN8nExecution({
+  const logResult = await logN8nExecution({
     workspaceId: access.workspaceId,
     triggerTypeHint: "webhook",
     nameHint: "triage",
-    status:
-      dispatch.errorMessage || sim.confidence < persona.confidenceThreshold
-        ? "warning"
-        : "success",
-    triggerSource: `Test Playground · ${input.preset_label ?? "Custom Query"}`,
+    status: sim.confidence < persona.confidenceThreshold ? "warning" : "success",
+    triggerSource: `Test Playground (Simulation) · ${input.preset_label ?? "Custom Query"}`,
     durationMs: sim.latencyMs,
     requestPayload: {
       prompt: input.prompt,
       model: persona.model,
       top_k: persona.topK,
       scoped_sources: persona.sourceScopes.length,
+      target_url: dispatch.targetUrl,
+      signed: false,
     },
     responsePayload: {
       mode: "simulation",
+      signed: false,
       confidence: sim.confidence,
       citations_count: sim.citations.length,
       triggered_action: sim.triggeredAction,
@@ -264,9 +443,18 @@ export async function POST(req: NextRequest) {
     errorMessage: dispatch.errorMessage,
   });
 
+  const warning =
+    !logResult.logId && !access.isDemoMode
+      ? "No workflow record exists in n8n_workflows for this workspace, so this simulation run was not written to n8n_execution_logs."
+      : null;
+
   return NextResponse.json({
     ok: true,
     mode: "simulation",
+    signed: false,
+    target_url: dispatch.targetUrl,
+    log_id: logResult.logId,
+    warning,
     fallback_reason: dispatch.errorMessage,
     reply_markdown: sim.replyMarkdown,
     citations: sim.citations,
@@ -279,6 +467,7 @@ export async function POST(req: NextRequest) {
     debug_payload: {
       ...sim.payload,
       gateway_mode: dispatch.mode,
+      signed: false,
       workspace_id: access.workspaceId,
     },
   });

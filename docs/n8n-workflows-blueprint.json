@@ -144,61 +144,263 @@
       }
     },
     {
-      "name": "Kestrel - 24/7 AI Concierge Chat & Triage",
+      "name": "Kestrel - Live RAG Playground (kestrel-playground)",
       "active": true,
       "nodes": [
         {
-          "id": "chat-webhook",
+          "id": "playground-webhook",
           "name": "Webhook Trigger",
           "type": "n8n-nodes-base.webhook",
+          "typeVersion": 2,
+          "position": [180, 300],
           "parameters": {
             "httpMethod": "POST",
             "path": "kestrel-playground",
-            "responseMode": "lastNode"
+            "responseMode": "responseNode",
+            "options": {}
           }
         },
         {
-          "id": "load-agent-config",
-          "name": "Supabase - Load agent_configs by workspace_id",
-          "type": "n8n-nodes-base.httpRequest",
+          "id": "playground-normalize",
+          "name": "Normalize Request",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [400, 300],
           "parameters": {
-            "method": "GET",
-            "url": "={{ $env.SUPABASE_URL }}/rest/v1/agent_configs?workspace_id=eq.{{ $json.workspace_id }}&limit=1",
-            "headers": {
-              "apikey": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}",
-              "Authorization": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
-            }
+            "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\nconst cfg = body.persona_config ?? {};\nconst uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst rawScopes = Array.isArray(cfg.selected_source_ids) ? cfg.selected_source_ids : [];\nconst filterSourceIds = rawScopes.filter((id) => typeof id === 'string' && uuidRe.test(id));\n\nconst requestedModel = String(cfg.llm_model || '').trim().toLowerCase();\nconst geminiModel = requestedModel === 'gemini-3.5-flash-lite' ? 'gemini-3.5-flash-lite' : 'gemini-helium';\n\nreturn [{\n  json: {\n    workspace_id: body.workspace_id || raw.headers?.['x-kestrel-workspace-id'] || null,\n    message: String(body.message || body.prompt || '').trim(),\n    preset_label: body.preset_label ?? null,\n    history: Array.isArray(body.history) ? body.history.slice(-6) : [],\n    agent_name: String(cfg.agent_name || 'Kestrel AI Concierge'),\n    tone: String(cfg.tone || 'Consultative & Executive'),\n    system_prompt: String(cfg.system_prompt || 'Answer strictly using the retrieved workspace knowledge chunks. Be concise and accurate.'),\n    gemini_model: geminiModel,\n    requested_model: String(cfg.llm_model || geminiModel),\n    top_k: Math.max(1, Math.min(20, Number(cfg.top_k) || 4)),\n    confidence_threshold: Math.max(0, Math.min(1, Number(cfg.confidence_threshold) || 0.72)),\n    require_citations: cfg.require_citations !== false,\n    strict_fallback: cfg.strict_fallback !== false,\n    slack_alert_channel: String(cfg.slack_alert_channel || '#sales-escalations'),\n    filter_source_ids: filterSourceIds.length > 0 ? filterSourceIds : null,\n    started_at: Date.now()\n  }\n}];"
           }
         },
         {
-          "id": "pgvector-match",
-          "name": "Supabase RPC - match_document_chunks",
+          "id": "playground-embed",
+          "name": "Gemini Embed Query",
           "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [620, 300],
+          "onError": "continueRegularOutput",
           "parameters": {
             "method": "POST",
-            "url": "={{ $env.SUPABASE_URL }}/rest/v1/rpc/match_document_chunks",
-            "headers": {
-              "apikey": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}",
-              "Authorization": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+            "sendHeaders": true,
+            "headerParameters": {
+              "parameters": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "name": "x-goog-api-key",
+                  "value": "={{ $env.GEMINI_API_KEY }}"
+                }
+              ]
             },
             "sendBody": true,
-            "jsonBody": "={{ JSON.stringify({ target_workspace_id: $('Webhook Trigger').item.json.workspace_id, match_threshold: $json[0].confidence_threshold, match_count: $json[0].top_k, filter_source_ids: $json[0].selected_source_ids }) }}"
+            "specifyBody": "json",
+            "jsonBody": "={{ JSON.stringify({ content: { parts: [{ text: $json.message }] }, outputDimensionality: 1536 }) }}",
+            "options": {
+              "timeout": 15000
+            }
           }
         },
         {
-          "id": "load-slack-routings",
-          "name": "Supabase - Load Dynamic slack_routings",
-          "type": "n8n-nodes-base.httpRequest",
+          "id": "playground-build-search",
+          "name": "Build Vector Search Body",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [840, 300],
           "parameters": {
-            "method": "GET",
-            "url": "={{ $env.SUPABASE_URL }}/rest/v1/slack_routings?workspace_id=eq.{{ $('Webhook Trigger').item.json.workspace_id }}&is_active=eq.true",
-            "headers": {
-              "apikey": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}",
-              "Authorization": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            "jsCode": "const ctx = $('Normalize Request').first().json;\nconst embRes = $input.first().json || {};\nconst values = embRes.embedding?.values;\nconst hasValidEmbedding = Array.isArray(values) && values.length === 1536 && values.every((n) => typeof n === 'number' && Number.isFinite(n));\n\nreturn [{\n  json: {\n    ...ctx,\n    has_embedding: hasValidEmbedding,\n    rpc_body: {\n      query_embedding: hasValidEmbedding ? values : Array(1536).fill(0),\n      target_workspace_id: ctx.workspace_id,\n      match_threshold: hasValidEmbedding ? Math.min(ctx.confidence_threshold, 0.5) : 1.1,\n      match_count: ctx.top_k,\n      filter_source_ids: ctx.filter_source_ids\n    }\n  }\n}];"
+          }
+        },
+        {
+          "id": "playground-pgvector",
+          "name": "Supabase RPC - match_document_chunks",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [1060, 300],
+          "alwaysOutputData": true,
+          "onError": "continueRegularOutput",
+          "parameters": {
+            "method": "POST",
+            "url": "={{ $env.SUPABASE_URL.replace(/\\/+$/, '') }}/rest/v1/rpc/match_document_chunks",
+            "sendHeaders": true,
+            "headerParameters": {
+              "parameters": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "name": "apikey",
+                  "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+                },
+                {
+                  "name": "Authorization",
+                  "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+                }
+              ]
+            },
+            "sendBody": true,
+            "specifyBody": "json",
+            "jsonBody": "={{ JSON.stringify($json.rpc_body) }}",
+            "options": {
+              "timeout": 15000
             }
           }
+        },
+        {
+          "id": "playground-build-prompt",
+          "name": "Build Gemini Prompt",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [1280, 300],
+          "parameters": {
+            "jsCode": "const ctx = $('Build Vector Search Body').first().json;\nconst items = $input.all().map((item) => item.json).filter((row) => row && typeof row === 'object' && row.id && typeof row.content === 'string');\n\nconst retrieved_chunks = items.slice(0, ctx.top_k).map((row, idx) => ({\n  id: String(row.id),\n  sourceId: String(row.source_id || 'unknown'),\n  source_name: String(row.source_name || 'Knowledge Source'),\n  chunkIndex: Number(row.chunk_index || idx + 1),\n  text: String(row.content || ''),\n  sectionTag: String(row.metadata?.sectionTag || row.source_type || 'pgvector'),\n  tokens: Number(row.metadata?.tokens || Math.max(1, Math.round(String(row.content || '').length / 4))),\n  similarity: typeof row.similarity === 'number' && Number.isFinite(row.similarity) ? Math.max(0, Math.min(1, Number(row.similarity.toFixed(4)))) : 0.5\n}));\n\nconst seenSources = new Set();\nconst citations = [];\nfor (const ch of retrieved_chunks) {\n  if (seenSources.has(ch.sourceId)) continue;\n  seenSources.add(ch.sourceId);\n  citations.push({\n    sourceId: ch.sourceId,\n    title: ch.source_name,\n    relevance: ch.similarity\n  });\n}\n\nconst avgConfidence = retrieved_chunks.length > 0\n  ? Math.max(0, Math.min(1, Number((retrieved_chunks.reduce((acc, c) => acc + c.similarity, 0) / retrieved_chunks.length).toFixed(3))))\n  : 0.25;\n\nconst contextBlock = retrieved_chunks.length > 0\n  ? retrieved_chunks.map((c, i) => `[Chunk ${i + 1} | Source: ${c.source_name} | Match: ${Math.round(c.similarity * 100)}%]\\n${c.text}`).join('\\n\\n')\n  : 'NO MATCHING INDEXED CHUNKS WERE FOUND FOR THIS WORKSPACE QUERY.';\n\nconst historyBlock = ctx.history.length > 0\n  ? ctx.history.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${String(m.content || '').slice(0, 600)}`).join('\\n')\n  : '(No prior messages)';\n\nconst system_instruction = [\n  `You are ${ctx.agent_name}. Tone: ${ctx.tone}.`,\n  ctx.system_prompt,\n  ctx.require_citations ? 'Cite the source name naturally when stating facts from retrieved chunks.' : '',\n  ctx.strict_fallback ? 'If the retrieved context does not answer the question, explicitly say you do not have enough verified knowledge and recommend escalating to the team.' : ''\n].filter(Boolean).join('\\n');\n\nconst promptText = `Recent conversation:\\n${historyBlock}\\n\\nRetrieved knowledge base context:\\n${contextBlock}\\n\\nUser question:\\n${ctx.message}\\n\\nRespond in clean Markdown.`;\n\nreturn [{\n  json: {\n    workspace_id: ctx.workspace_id,\n    gemini_model: ctx.gemini_model,\n    requested_model: ctx.requested_model,\n    has_embedding: ctx.has_embedding,\n    confidence_threshold: ctx.confidence_threshold,\n    slack_alert_channel: ctx.slack_alert_channel,\n    system_instruction,\n    prompt_text: promptText,\n    confidence: avgConfidence,\n    citations,\n    retrieved_chunks,\n    started_at: ctx.started_at\n  }\n}];"
+          }
+        },
+        {
+          "id": "playground-gemini-chat",
+          "name": "Gemini Generate Reply",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [1500, 300],
+          "parameters": {
+            "method": "POST",
+            "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+            "sendHeaders": true,
+            "headerParameters": {
+              "parameters": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "name": "x-goog-api-key",
+                  "value": "={{ $env.GEMINI_API_KEY }}"
+                }
+              ]
+            },
+            "sendBody": true,
+            "specifyBody": "json",
+            "jsonBody": "={{ JSON.stringify({ model: $json.gemini_model, system_instruction: $json.system_instruction, input: $json.prompt_text, store: false }) }}",
+            "options": {
+              "timeout": 25000
+            }
+          }
+        },
+        {
+          "id": "playground-format-response",
+          "name": "Format Playground Response",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [1720, 300],
+          "parameters": {
+            "jsCode": "const meta = $('Build Gemini Prompt').first().json;\nconst res = $input.first().json || {};\n\nconst stepsText = Array.isArray(res.steps)\n  ? res.steps\n      .filter((s) => s && s.type === 'model_output')\n      .flatMap((s) => Array.isArray(s.content) ? s.content : [])\n      .filter((b) => b && b.type === 'text' && typeof b.text === 'string')\n      .map((b) => b.text)\n      .join('')\n  : '';\n\nconst replyMarkdown = String(\n  res.output_text ||\n  stepsText ||\n  res.candidates?.[0]?.content?.parts?.[0]?.text ||\n  ''\n).trim();\n\nif (!replyMarkdown) {\n  throw new Error(`Gemini (${meta.gemini_model}) returned an empty or unexpected response: ${JSON.stringify(res).slice(0, 300)}`);\n}\n\nconst triggered_actions = [];\nif (meta.retrieved_chunks.length === 0 || meta.confidence < meta.confidence_threshold) {\n  triggered_actions.push(`Flagged for Slack handoff (${meta.slack_alert_channel}) — below ${Math.round(meta.confidence_threshold * 100)}% confidence threshold`);\n}\n\nconst usageTokens = Number(\n  res.usage?.total_tokens ||\n  res.usageMetadata?.totalTokenCount ||\n  Math.max(120, Math.round((meta.prompt_text.length + replyMarkdown.length) / 4))\n);\n\nreturn [{\n  json: {\n    reply_markdown: replyMarkdown,\n    confidence: meta.confidence,\n    citations: meta.citations,\n    retrieved_chunks: meta.retrieved_chunks,\n    triggered_actions,\n    tokens_used: usageTokens,\n    debug_payload: {\n      workflow: 'kestrel-playground',\n      provider: 'google-gemini',\n      model_used: meta.gemini_model,\n      embedding_model: 'gemini-embedding-2',\n      embedding_dims: 1536,\n      has_query_embedding: meta.has_embedding,\n      matched_chunks_count: meta.retrieved_chunks.length,\n      confidence_threshold: meta.confidence_threshold,\n      workspace_id: meta.workspace_id,\n      elapsed_ms: Date.now() - (meta.started_at || Date.now())\n    }\n  }\n}];"
+          }
+        },
+        {
+          "id": "playground-respond",
+          "name": "Respond to Webhook",
+          "type": "n8n-nodes-base.respondToWebhook",
+          "typeVersion": 1.1,
+          "position": [1940, 300],
+          "parameters": {
+            "respondWith": "json",
+            "responseCode": 200,
+            "responseBody": "={{ JSON.stringify($json) }}",
+            "options": {}
+          }
         }
-      ]
+      ],
+      "connections": {
+        "Webhook Trigger": {
+          "main": [
+            [
+              {
+                "node": "Normalize Request",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Normalize Request": {
+          "main": [
+            [
+              {
+                "node": "Gemini Embed Query",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Gemini Embed Query": {
+          "main": [
+            [
+              {
+                "node": "Build Vector Search Body",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Build Vector Search Body": {
+          "main": [
+            [
+              {
+                "node": "Supabase RPC - match_document_chunks",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Supabase RPC - match_document_chunks": {
+          "main": [
+            [
+              {
+                "node": "Build Gemini Prompt",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Build Gemini Prompt": {
+          "main": [
+            [
+              {
+                "node": "Gemini Generate Reply",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Gemini Generate Reply": {
+          "main": [
+            [
+              {
+                "node": "Format Playground Response",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Format Playground Response": {
+          "main": [
+            [
+              {
+                "node": "Respond to Webhook",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
     },
     {
       "name": "Kestrel - Knowledge Re-Sync (kestrel-resync)",

@@ -1770,6 +1770,10 @@ export function useDeployAiPersonaMutation() {
 
 export interface PlaygroundQueryOutput {
   mode: "live_n8n" | "simulation";
+  signed?: boolean;
+  targetUrl?: string | null;
+  logId?: string | null;
+  warning?: string | null;
   replyMarkdown: string;
   confidence: number;
   latencyMs: number;
@@ -1821,7 +1825,12 @@ export function usePlaygroundQueryMutation() {
       const json = (await response.json()) as {
         ok?: boolean;
         error?: string;
+        error_message?: string;
         mode?: "live_n8n" | "simulation";
+        signed?: boolean;
+        target_url?: string | null;
+        log_id?: string | null;
+        warning?: string | null;
         reply_markdown?: string;
         confidence?: number;
         latency_ms?: number;
@@ -1833,10 +1842,16 @@ export function usePlaygroundQueryMutation() {
         debug_payload?: Record<string, unknown>;
       };
       if (!response.ok || !json.ok) {
-        throw new Error(json.error ?? "Playground query failed.");
+        throw new Error(
+          json.error ?? json.error_message ?? "Playground query failed."
+        );
       }
       return {
         mode: json.mode ?? "simulation",
+        signed: json.signed ?? false,
+        targetUrl: json.target_url ?? null,
+        logId: json.log_id ?? null,
+        warning: json.warning ?? null,
         replyMarkdown: json.reply_markdown ?? "",
         confidence: json.confidence ?? 0.9,
         latencyMs: json.latency_ms ?? 320,
@@ -1848,12 +1863,24 @@ export function usePlaygroundQueryMutation() {
         payload: json.debug_payload ?? {},
       };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       void queryClient.invalidateQueries({
         queryKey: ["workflow-executions", workspaceId],
       });
+      if (res.mode === "simulation") {
+        toast.info(
+          "Playground ran in simulation mode",
+          res.warning ??
+            "No live n8n playground webhook is configured; showing local RAG simulation."
+        );
+      } else if (res.warning) {
+        toast.info("Live n8n query completed", res.warning);
+      }
     },
     onError: (err) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["workflow-executions", workspaceId],
+      });
       toast.error(
         "Playground execution failed",
         err instanceof Error ? err.message : "Unable to run RAG query."
