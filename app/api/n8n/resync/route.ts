@@ -11,6 +11,7 @@ import {
   dispatchN8nWebhook,
   logN8nExecution,
 } from "@/lib/n8n/client";
+import { getSiteUrl } from "@/lib/supabase/url";
 import type { Json } from "@/types/database";
 import { requireWorkspaceAccess } from "../_helpers";
 
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       mode: "simulation",
+      signed: false,
       source_id: input.source_id,
       chunk_count: Math.max(48, input.current_chunks ?? 48),
     });
@@ -81,6 +83,8 @@ export async function POST(req: NextRequest) {
     .eq("workspace_id", access.workspaceId)
     .eq("id", sourceRow.id);
 
+  const callbackUrl = `${getSiteUrl(req.headers).replace(/\/+$/, "")}/api/n8n/callbacks/ingest`;
+
   const dispatch = await dispatchN8nWebhook({
     kind: "resync",
     workspaceId: access.workspaceId,
@@ -90,8 +94,31 @@ export async function POST(req: NextRequest) {
       source_url: sourceRow.source_url,
       name: sourceRow.name,
       sync_frequency: sourceRow.sync_frequency,
+      callback_url: callbackUrl,
     },
   });
+
+  if (dispatch.httpStatus === 400 && dispatch.errorMessage) {
+    await supabase
+      .from("knowledge_sources")
+      .update({
+        sync_status: "error",
+        error_message: dispatch.errorMessage,
+      })
+      .eq("workspace_id", access.workspaceId)
+      .eq("id", sourceRow.id);
+
+    return NextResponse.json(
+      {
+        ok: false,
+        mode: dispatch.mode,
+        signed: false,
+        target_url: dispatch.targetUrl,
+        error: dispatch.errorMessage,
+      },
+      { status: 400 }
+    );
+  }
 
   if (dispatch.mode === "live_n8n") {
     if (dispatch.errorMessage) {
@@ -111,32 +138,56 @@ export async function POST(req: NextRequest) {
         status: "failed",
         triggerSource: `Knowledge Re-sync · ${sourceRow.name}`,
         durationMs: dispatch.durationMs,
-        requestPayload: { source_id: sourceRow.id },
+        requestPayload: {
+          source_id: sourceRow.id,
+          source_url: sourceRow.source_url,
+          target_url: dispatch.targetUrl,
+          signed: dispatch.signed,
+        },
         responsePayload: dispatch.responseBody ?? {},
         errorMessage: dispatch.errorMessage,
       });
 
       return NextResponse.json(
-        { ok: false, mode: "live_n8n", error: dispatch.errorMessage },
+        {
+          ok: false,
+          mode: "live_n8n",
+          signed: dispatch.signed,
+          target_url: dispatch.targetUrl,
+          error: dispatch.errorMessage,
+        },
         { status: 502 }
       );
     }
 
-    await logN8nExecution({
+    const logged = await logN8nExecution({
       workspaceId: access.workspaceId,
       triggerTypeHint: "cron",
       nameHint: "sync",
       status: "success",
       triggerSource: `Knowledge Re-sync Dispatched · ${sourceRow.name}`,
       durationMs: dispatch.durationMs,
-      requestPayload: { source_id: sourceRow.id },
+      requestPayload: {
+        source_id: sourceRow.id,
+        source_url: sourceRow.source_url,
+        callback_url: callbackUrl,
+        target_url: dispatch.targetUrl,
+        signed: dispatch.signed,
+      },
       responsePayload: dispatch.responseBody ?? { status: "syncing" },
     });
 
     return NextResponse.json({
       ok: true,
       mode: "live_n8n",
+      signed: dispatch.signed,
+      target_url: dispatch.targetUrl,
       pendingCallback: true,
+      log_id: logged.logId,
+      warning:
+        logged.logId === null
+          ? "No row was written to n8n_execution_logs (create at least one workflow in /automation/workflows)."
+          : null,
       source: mapKnowledgeSourceRowToUi({ ...sourceRow, sync_status: "syncing" }),
     });
   }
@@ -204,13 +255,23 @@ export async function POST(req: NextRequest) {
     status: "success",
     triggerSource: `Knowledge Re-sync (Simulation) · ${sourceRow.name}`,
     durationMs: dispatch.durationMs,
-    requestPayload: { source_id: sourceRow.id, source_url: sourceRow.source_url },
-    responsePayload: { mode: "simulation", chunk_count: finalChunkCount },
+    requestPayload: {
+      source_id: sourceRow.id,
+      source_url: sourceRow.source_url,
+      signed: false,
+    },
+    responsePayload: {
+      mode: "simulation",
+      signed: false,
+      chunk_count: finalChunkCount,
+    },
   });
 
   return NextResponse.json({
     ok: true,
     mode: "simulation",
+    signed: false,
+    target_url: dispatch.targetUrl,
     source: mapKnowledgeSourceRowToUi(updatedRow ?? sourceRow),
     chunk_count: finalChunkCount,
   });

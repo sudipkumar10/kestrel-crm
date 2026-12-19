@@ -799,6 +799,9 @@ export function useIngestKnowledgeSourceMutation() {
       });
       const json = (await response.json()) as {
         ok?: boolean;
+        mode?: "live_n8n" | "simulation";
+        signed?: boolean;
+        pendingCallback?: boolean;
         error?: string;
         source?: KnowledgeSource;
         chunks?: KnowledgeChunkPreview[];
@@ -807,6 +810,9 @@ export function useIngestKnowledgeSourceMutation() {
         throw new Error(json.error ?? "Failed to trigger knowledge ingestion.");
       }
       return {
+        mode: json.mode ?? "simulation",
+        signed: json.signed ?? false,
+        pendingCallback: Boolean(json.pendingCallback),
         source: json.source,
         chunks: json.chunks ?? [],
       };
@@ -856,19 +862,32 @@ export function useIngestKnowledgeSourceMutation() {
       void queryClient.invalidateQueries({
         queryKey: ["workflow-executions", workspaceId],
       });
-      toast.success(
-        result.source.status === "Syncing"
-          ? "Ingestion dispatched to n8n"
-          : "Knowledge source indexed",
-        result.source.title
-      );
+      if (result.mode === "simulation") {
+        toast.info(
+          "Indexed in simulation mode",
+          `${result.source.title} (configure N8N_BASE_URL for live ingestion)`
+        );
+      } else {
+        toast.success(
+          result.pendingCallback || result.source.status === "Syncing"
+            ? "Ingestion dispatched to n8n"
+            : "Knowledge source indexed via n8n",
+          result.source.title
+        );
+      }
     },
     onError: (err, _vars, ctx) => {
       if (ctx?.prev) {
         queryClient.setQueryData(["knowledge-sources", workspaceId], ctx.prev);
       }
+      void queryClient.invalidateQueries({
+        queryKey: ["knowledge-sources", workspaceId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["workflow-executions", workspaceId],
+      });
       toast.error(
-        "Ingestion blocked",
+        "Ingestion failed",
         err instanceof Error ? err.message : "Insufficient permissions."
       );
     },
@@ -898,6 +917,8 @@ export function useResyncKnowledgeSourceMutation() {
       });
       const json = (await response.json()) as {
         ok?: boolean;
+        mode?: "live_n8n" | "simulation";
+        signed?: boolean;
         error?: string;
         source?: KnowledgeSource;
         chunk_count?: number;
@@ -950,16 +971,29 @@ export function useResyncKnowledgeSourceMutation() {
       void queryClient.invalidateQueries({
         queryKey: ["workflow-executions", workspaceId],
       });
-      toast.success(
-        data.pendingCallback
-          ? "Re-sync dispatched to n8n"
-          : "Vector embeddings re-synced"
-      );
+      if (data.mode === "simulation") {
+        toast.info(
+          "Re-synced in simulation mode",
+          "Configure N8N_BASE_URL for live n8n re-sync."
+        );
+      } else {
+        toast.success(
+          data.pendingCallback
+            ? "Re-sync dispatched to n8n"
+            : "Vector embeddings re-synced via n8n"
+        );
+      }
     },
     onError: (err, _vars, ctx) => {
       if (ctx?.prev) {
         queryClient.setQueryData(["knowledge-sources", workspaceId], ctx.prev);
       }
+      void queryClient.invalidateQueries({
+        queryKey: ["knowledge-sources", workspaceId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["workflow-executions", workspaceId],
+      });
       toast.error(
         "Re-sync failed",
         err instanceof Error ? err.message : "Failed to reach n8n bridge."

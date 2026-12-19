@@ -59,56 +59,89 @@
       }
     },
     {
-      "name": "Kestrel - Knowledge RAG Ingestion",
+      "name": "Kestrel - Knowledge RAG Ingestion (kestrel-ingest)",
       "active": true,
       "nodes": [
         {
           "id": "ingest-webhook",
           "name": "Webhook Trigger",
           "type": "n8n-nodes-base.webhook",
+          "typeVersion": 2,
+          "position": [220, 300],
           "parameters": {
             "httpMethod": "POST",
             "path": "kestrel-ingest",
-            "responseMode": "lastNode"
+            "responseMode": "onReceived",
+            "options": {}
           }
         },
         {
-          "id": "fetch-workspace-policy",
-          "name": "Supabase - Fetch Workspace Policy",
-          "type": "n8n-nodes-base.httpRequest",
-          "parameters": {
-            "method": "GET",
-            "url": "={{ $env.SUPABASE_URL }}/rest/v1/workspaces?id=eq.{{ $json.workspace_id }}&select=id,pii_redaction_enabled,auto_sync_urls_daily",
-            "headers": {
-              "apikey": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}",
-              "Authorization": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
-            }
-          }
-        },
-        {
-          "id": "crawl-and-chunk",
-          "name": "Extract, Redact PII & Split Chunks",
+          "id": "build-chunks-payload",
+          "name": "Build Chunks Callback Payload",
           "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [480, 300],
           "parameters": {
-            "jsCode": "const input = $input.first().json;\nreturn [{ json: { workspace_id: input.workspace_id, source_id: input.source_id, status: 'indexed', chunk_count: 64, chunks: [{ chunk_index: 1, content: 'Crawled and indexed from ' + input.source_url, metadata: { sectionTag: 'Crawled Overview', tokens: 168, similarity: 0.93 } }] } }];"
+            "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\nconst now = new Date().toISOString();\nconst sourceUrl = String(body.source_url || '');\nconst sourceName = String(body.name || 'Untitled Source');\nconst sourceType = String(body.source_type || 'website_url');\nconst callbackUrl = String(body.callback_url || 'https://kestrel-crm.vercel.app/api/n8n/callbacks/ingest');\n\n// Replace with real HTTP fetch + HTML/PDF extraction + OpenAI/Gemini 1536-dim embeddings.\n// Note: `embedding` is optional; if included, it MUST be an array of exactly 1536 finite numbers.\nconst chunks = [\n  {\n    chunk_index: 1,\n    content: `Overview ingested via n8n Cloud for ${sourceName} (${sourceUrl}) at ${now}.`,\n    metadata: { sectionTag: `${sourceType} · Overview`, tokens: 120, similarity: 0.94 }\n  },\n  {\n    chunk_index: 2,\n    content: `Secondary semantic segment prepared for pgvector indexing (${body.metadata?.sync_frequency || 'Daily'} sync).`,\n    metadata: { sectionTag: 'n8n Pipeline · Segment 2', tokens: 96, similarity: 0.89 }\n  }\n];\n\nreturn [{\n  json: {\n    callbackUrl,\n    payload: {\n      workspace_id: body.workspace_id,\n      source_id: body.source_id,\n      status: 'indexed',\n      chunk_count: chunks.length,\n      size_label: body.metadata?.size_label || 'Indexed via n8n',\n      duration_ms: 420,\n      chunks\n    }\n  }\n}];"
           }
         },
         {
-          "id": "callback-kestrel",
+          "id": "callback-kestrel-ingest",
           "name": "POST Callback to Kestrel App",
           "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [760, 300],
           "parameters": {
             "method": "POST",
-            "url": "={{ $env.KESTREL_APP_URL }}/api/n8n/callbacks/ingest",
-            "headers": {
-              "X-N8N-Webhook-Secret": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            "url": "={{ $json.callbackUrl }}",
+            "sendHeaders": true,
+            "headerParameters": {
+              "parameters": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "name": "X-N8N-Webhook-Secret",
+                  "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+                },
+                {
+                  "name": "Authorization",
+                  "value": "=Bearer {{ $env.N8N_WEBHOOK_SECRET }}"
+                }
+              ]
             },
             "sendBody": true,
             "specifyBody": "json",
-            "jsonBody": "={{ JSON.stringify($json) }}"
+            "jsonBody": "={{ JSON.stringify($json.payload) }}",
+            "options": {}
           }
         }
-      ]
+      ],
+      "connections": {
+        "Webhook Trigger": {
+          "main": [
+            [
+              {
+                "node": "Build Chunks Callback Payload",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Build Chunks Callback Payload": {
+          "main": [
+            [
+              {
+                "node": "POST Callback to Kestrel App",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
     },
     {
       "name": "Kestrel - 24/7 AI Concierge Chat & Triage",
@@ -168,33 +201,89 @@
       ]
     },
     {
-      "name": "Kestrel - Scheduled Daily Knowledge Re-Sync",
+      "name": "Kestrel - Knowledge Re-Sync (kestrel-resync)",
       "active": true,
       "nodes": [
         {
-          "id": "daily-cron",
-          "name": "Daily 02:00 UTC Schedule",
-          "type": "n8n-nodes-base.scheduleTrigger",
+          "id": "resync-webhook",
+          "name": "Webhook Trigger",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 2,
+          "position": [220, 300],
           "parameters": {
-            "rule": {
-              "interval": [{ "field": "cronExpression", "expression": "0 2 * * *" }]
-            }
+            "httpMethod": "POST",
+            "path": "kestrel-resync",
+            "responseMode": "onReceived",
+            "options": {}
           }
         },
         {
-          "id": "query-auto-sync-sources",
-          "name": "Supabase - Fetch Auto-Sync Sources",
-          "type": "n8n-nodes-base.httpRequest",
+          "id": "build-resync-callback",
+          "name": "Build Re-Sync Callback Payload",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [480, 300],
           "parameters": {
-            "method": "GET",
-            "url": "={{ $env.SUPABASE_URL }}/rest/v1/knowledge_sources?auto_sync=eq.true&select=id,workspace_id,name,source_type,source_url",
-            "headers": {
-              "apikey": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}",
-              "Authorization": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
-            }
+            "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\nconst now = new Date().toISOString();\nconst callbackUrl = String(body.callback_url || 'https://kestrel-crm.vercel.app/api/n8n/callbacks/ingest');\n\n// Replace with real re-crawl + chunking + 1536-dim embedding generation.\nconst chunks = [\n  {\n    chunk_index: 1,\n    content: `Re-synced content for ${body.name || 'Source'} (${body.source_url || ''}) via n8n Cloud at ${now}.`,\n    metadata: { sectionTag: 'Re-synced · Overview', tokens: 128, similarity: 0.95 }\n  },\n  {\n    chunk_index: 2,\n    content: `Updated chunk verified for ${body.sync_frequency || 'Daily'} schedule.`,\n    metadata: { sectionTag: 'Re-synced · Segment 2', tokens: 88, similarity: 0.9 }\n  }\n];\n\nreturn [{\n  json: {\n    callbackUrl,\n    payload: {\n      workspace_id: body.workspace_id,\n      source_id: body.source_id,\n      status: 'indexed',\n      chunk_count: chunks.length,\n      duration_ms: 380,\n      chunks\n    }\n  }\n}];"
+          }
+        },
+        {
+          "id": "callback-kestrel-resync",
+          "name": "POST Callback to Kestrel App",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [760, 300],
+          "parameters": {
+            "method": "POST",
+            "url": "={{ $json.callbackUrl }}",
+            "sendHeaders": true,
+            "headerParameters": {
+              "parameters": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "name": "X-N8N-Webhook-Secret",
+                  "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+                },
+                {
+                  "name": "Authorization",
+                  "value": "=Bearer {{ $env.N8N_WEBHOOK_SECRET }}"
+                }
+              ]
+            },
+            "sendBody": true,
+            "specifyBody": "json",
+            "jsonBody": "={{ JSON.stringify($json.payload) }}",
+            "options": {}
           }
         }
-      ]
+      ],
+      "connections": {
+        "Webhook Trigger": {
+          "main": [
+            [
+              {
+                "node": "Build Re-Sync Callback Payload",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Build Re-Sync Callback Payload": {
+          "main": [
+            [
+              {
+                "node": "POST Callback to Kestrel App",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
     },
     {
       "name": "Kestrel - Slack Escalation & CRM Sync",

@@ -16,19 +16,36 @@ const callbackChunkSchema = z.object({
   chunk_index: z.number().int().min(0),
   content: z.string().trim().min(1).max(20_000),
   metadata: z.record(z.string(), z.unknown()).optional(),
-  embedding: z.array(z.number()).length(1536).optional(),
+  embedding: z.array(z.number().finite()).length(1536).optional(),
 });
 
-const ingestCallbackSchema = z.object({
-  workspace_id: z.string().uuid(),
-  source_id: z.string().uuid(),
-  status: z.enum(["indexed", "error", "syncing"]).default("indexed"),
-  chunk_count: z.number().int().min(0).optional(),
-  error_message: z.string().trim().max(1000).nullable().optional(),
-  size_label: z.string().trim().max(80).optional(),
-  duration_ms: z.number().int().min(1).max(600_000).optional(),
-  chunks: z.array(callbackChunkSchema).max(500).optional(),
-});
+const ingestCallbackSchema = z
+  .object({
+    workspace_id: z.string().uuid(),
+    source_id: z.string().uuid(),
+    status: z.enum(["indexed", "error", "syncing"]).default("indexed"),
+    chunk_count: z.number().int().min(0).optional(),
+    error_message: z.string().trim().max(1000).nullable().optional(),
+    size_label: z.string().trim().max(80).optional(),
+    duration_ms: z.number().int().min(1).max(600_000).optional(),
+    chunks: z.array(callbackChunkSchema).max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.chunks) return;
+    const seen = new Set<number>();
+    for (let i = 0; i < data.chunks.length; i += 1) {
+      const idx = data.chunks[i].chunk_index;
+      if (seen.has(idx)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Duplicate chunk_index (${idx}) in chunks array.`,
+          path: ["chunks", i, "chunk_index"],
+        });
+        return;
+      }
+      seen.add(idx);
+    }
+  });
 
 export async function POST(req: NextRequest) {
   if (!isSupabaseConfigured() || !isSupabaseAdminConfigured()) {
@@ -103,27 +120,47 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let embeddingsSaved = 0;
   if (payload.chunks && payload.chunks.length > 0) {
-    await admin
+    const { error: deleteErr } = await admin
       .from("document_chunks")
       .delete()
       .eq("workspace_id", payload.workspace_id)
       .eq("source_id", payload.source_id);
 
-    const rowsToInsert = payload.chunks.map((c) => ({
-      workspace_id: payload.workspace_id,
-      source_id: payload.source_id,
-      chunk_index: c.chunk_index,
-      content: c.content,
-      metadata: (c.metadata ?? {}) as Json,
-      embedding: c.embedding ? JSON.stringify(c.embedding) : null,
-    }));
+    if (deleteErr) {
+      return NextResponse.json(
+        { ok: false, error: deleteErr.message },
+        { status: 500 }
+      );
+    }
+
+    const rowsToInsert = payload.chunks.map((c) => {
+      if (c.embedding) embeddingsSaved += 1;
+      return {
+        workspace_id: payload.workspace_id,
+        source_id: payload.source_id,
+        chunk_index: c.chunk_index,
+        content: c.content,
+        metadata: (c.metadata ?? {}) as Json,
+        embedding: c.embedding ? JSON.stringify(c.embedding) : null,
+      };
+    });
 
     const { error: chunkErr } = await admin
       .from("document_chunks")
       .insert(rowsToInsert);
 
     if (chunkErr) {
+      await admin
+        .from("knowledge_sources")
+        .update({
+          sync_status: "error",
+          error_message: chunkErr.message,
+        })
+        .eq("workspace_id", payload.workspace_id)
+        .eq("id", payload.source_id);
+
       return NextResponse.json(
         { ok: false, error: chunkErr.message },
         { status: 500 }
@@ -166,7 +203,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  await logN8nExecution({
+  const logged = await logN8nExecution({
     workspaceId: payload.workspace_id,
     triggerTypeHint: "webhook",
     nameHint: "ingest",
@@ -176,10 +213,12 @@ export async function POST(req: NextRequest) {
     requestPayload: {
       source_id: payload.source_id,
       chunks_received: payload.chunks?.length ?? 0,
+      embeddings_saved: embeddingsSaved,
     },
     responsePayload: {
       status: payload.status,
       chunk_count: finalChunkCount,
+      embeddings_saved: embeddingsSaved,
     },
     errorMessage: payload.error_message ?? null,
   });
@@ -190,5 +229,7 @@ export async function POST(req: NextRequest) {
     source_id: payload.source_id,
     status: payload.status,
     chunk_count: finalChunkCount,
+    embeddings_saved: embeddingsSaved,
+    log_id: logged.logId,
   });
 }

@@ -12,9 +12,21 @@ import {
   dispatchN8nWebhook,
   logN8nExecution,
 } from "@/lib/n8n/client";
+import { getSiteUrl } from "@/lib/supabase/url";
 import type { KnowledgeSource } from "@/types/crm";
 import type { Json } from "@/types/database";
 import { requireWorkspaceAccess } from "../_helpers";
+
+function parseValidEmbedding(raw: unknown): string | null {
+  if (
+    Array.isArray(raw) &&
+    raw.length === 1536 &&
+    raw.every((n) => typeof n === "number" && Number.isFinite(n))
+  ) {
+    return JSON.stringify(raw);
+  }
+  return null;
+}
 
 const ingestRequestSchema = z.object({
   workspace_id: z.string().trim().min(1),
@@ -86,6 +98,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       mode: "simulation",
+      signed: false,
       source,
       chunks: previewChunks.map((c, idx) => ({
         id: `chk-${simId}-${idx + 1}`,
@@ -128,6 +141,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const callbackUrl = `${getSiteUrl(req.headers).replace(/\/+$/, "")}/api/n8n/callbacks/ingest`;
+
   const dispatch = await dispatchN8nWebhook({
     kind: "ingest",
     workspaceId: access.workspaceId,
@@ -136,6 +151,7 @@ export async function POST(req: NextRequest) {
       source_type: dbSourceType,
       source_url: input.url_or_path,
       name: input.title,
+      callback_url: callbackUrl,
       metadata: {
         sync_frequency: input.sync_frequency,
         crawl_subpages: Boolean(input.crawl_subpages),
@@ -144,6 +160,32 @@ export async function POST(req: NextRequest) {
       },
     },
   });
+
+  if (dispatch.httpStatus === 400 && dispatch.errorMessage) {
+    const { data: erroredRow } = await supabase
+      .from("knowledge_sources")
+      .update({
+        sync_status: "error",
+        error_message: dispatch.errorMessage,
+      })
+      .eq("workspace_id", access.workspaceId)
+      .eq("id", insertedRow.id)
+      .select("*")
+      .single();
+
+    return NextResponse.json(
+      {
+        ok: false,
+        mode: dispatch.mode,
+        signed: false,
+        target_url: dispatch.targetUrl,
+        error: dispatch.errorMessage,
+        source: mapKnowledgeSourceRowToUi(erroredRow ?? insertedRow),
+        chunks: [],
+      },
+      { status: 400 }
+    );
+  }
 
   if (dispatch.mode === "live_n8n") {
     if (dispatch.errorMessage) {
@@ -168,6 +210,8 @@ export async function POST(req: NextRequest) {
         requestPayload: {
           source_id: insertedRow.id,
           source_url: input.url_or_path,
+          target_url: dispatch.targetUrl,
+          signed: dispatch.signed,
         },
         responsePayload: dispatch.responseBody ?? {},
         errorMessage: dispatch.errorMessage,
@@ -177,6 +221,8 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           mode: "live_n8n",
+          signed: dispatch.signed,
+          target_url: dispatch.targetUrl,
           error: dispatch.errorMessage,
           source: mapKnowledgeSourceRowToUi(erroredRow ?? insertedRow),
           chunks: [],
@@ -191,6 +237,7 @@ export async function POST(req: NextRequest) {
           chunk_index?: number;
           content?: string;
           metadata?: Record<string, unknown>;
+          embedding?: unknown;
         }>)
       : null;
 
@@ -203,15 +250,42 @@ export async function POST(req: NextRequest) {
           chunk_index: c.chunk_index ?? idx + 1,
           content: c.content!.trim(),
           metadata: (c.metadata ?? { sectionTag: "n8n Ingested", tokens: 150 }) as Json,
+          embedding: parseValidEmbedding(c.embedding),
         }));
 
       const dbForChunks = isSupabaseAdminConfigured()
         ? createAdminClient()
         : supabase;
-      const { data: insertedChunks } = await dbForChunks
+      const { data: insertedChunks, error: chunkErr } = await dbForChunks
         .from("document_chunks")
         .insert(chunkRows)
         .select("*");
+
+      if (chunkErr) {
+        const { data: erroredRow } = await supabase
+          .from("knowledge_sources")
+          .update({
+            sync_status: "error",
+            error_message: chunkErr.message,
+          })
+          .eq("workspace_id", access.workspaceId)
+          .eq("id", insertedRow.id)
+          .select("*")
+          .single();
+
+        return NextResponse.json(
+          {
+            ok: false,
+            mode: "live_n8n",
+            signed: dispatch.signed,
+            target_url: dispatch.targetUrl,
+            error: chunkErr.message,
+            source: mapKnowledgeSourceRowToUi(erroredRow ?? insertedRow),
+            chunks: [],
+          },
+          { status: 500 }
+        );
+      }
 
       const countFromN8n =
         typeof dispatch.responseBody?.chunk_count === "number"
@@ -231,41 +305,66 @@ export async function POST(req: NextRequest) {
         .select("*")
         .single();
 
-      await logN8nExecution({
+      const logged = await logN8nExecution({
         workspaceId: access.workspaceId,
         triggerTypeHint: "webhook",
         nameHint: "ingest",
         status: "success",
         triggerSource: `Knowledge Ingest · ${input.title}`,
         durationMs: dispatch.durationMs,
-        requestPayload: { source_id: insertedRow.id, source_url: input.url_or_path },
-        responsePayload: { chunk_count: countFromN8n, mode: "live_n8n" },
+        requestPayload: {
+          source_id: insertedRow.id,
+          source_url: input.url_or_path,
+          target_url: dispatch.targetUrl,
+          signed: dispatch.signed,
+        },
+        responsePayload: { chunk_count: countFromN8n, mode: "live_n8n", signed: dispatch.signed },
       });
 
       return NextResponse.json({
         ok: true,
         mode: "live_n8n",
+        signed: dispatch.signed,
+        target_url: dispatch.targetUrl,
+        log_id: logged.logId,
+        warning:
+          logged.logId === null
+            ? "No row was written to n8n_execution_logs (create at least one workflow in /automation/workflows)."
+            : null,
         source: mapKnowledgeSourceRowToUi(indexedRow ?? insertedRow),
         chunks: mapDocumentChunksToUi(insertedChunks ?? [])[insertedRow.id] ?? [],
       });
     }
 
     // Async n8n pipeline dispatched; callback /api/n8n/callbacks/ingest will mark 'indexed'
-    await logN8nExecution({
+    const logged = await logN8nExecution({
       workspaceId: access.workspaceId,
       triggerTypeHint: "webhook",
       nameHint: "ingest",
       status: "success",
       triggerSource: `Knowledge Ingest Dispatched · ${input.title}`,
       durationMs: dispatch.durationMs,
-      requestPayload: { source_id: insertedRow.id, source_url: input.url_or_path },
+      requestPayload: {
+        source_id: insertedRow.id,
+        source_url: input.url_or_path,
+        callback_url: callbackUrl,
+        target_url: dispatch.targetUrl,
+        signed: dispatch.signed,
+      },
       responsePayload: dispatch.responseBody ?? { status: "syncing" },
     });
 
     return NextResponse.json({
       ok: true,
       mode: "live_n8n",
+      signed: dispatch.signed,
+      target_url: dispatch.targetUrl,
       pendingCallback: true,
+      log_id: logged.logId,
+      warning:
+        logged.logId === null
+          ? "No row was written to n8n_execution_logs (create at least one workflow in /automation/workflows)."
+          : null,
       source: mapKnowledgeSourceRowToUi(insertedRow),
       chunks: [],
     });
@@ -323,9 +422,11 @@ export async function POST(req: NextRequest) {
       source_id: insertedRow.id,
       source_type: dbSourceType,
       source_url: input.url_or_path,
+      signed: false,
     },
     responsePayload: {
       mode: "simulation",
+      signed: false,
       chunk_count: targetChunks,
       status: "indexed",
     },
@@ -334,6 +435,8 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     mode: "simulation",
+    signed: false,
+    target_url: dispatch.targetUrl,
     source: mapKnowledgeSourceRowToUi(updatedRow ?? insertedRow),
     chunks:
       mapDocumentChunksToUi(insertedChunkRows ?? [])[insertedRow.id] ?? [],
