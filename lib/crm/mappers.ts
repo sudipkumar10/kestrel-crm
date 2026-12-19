@@ -1,16 +1,12 @@
 import {
-  AI_PERSONA_CONFIG,
-  BILLING_SUMMARY,
-  CHANNEL_BREAKDOWN,
-  CONVERSION_FUNNEL,
-  DAILY_METRICS_30D,
-  DAILY_METRICS_90D_WEEKLY,
-  INTEGRATIONS_LIST,
-  KPI_SUMMARY,
-  WEBHOOK_ENDPOINTS,
-  WORKSPACE_NOTIFICATIONS,
-  WORKSPACE_SETTINGS,
-} from "@/data/mock-data";
+  DEFAULT_INTEGRATION_CATALOG,
+  EMPTY_AI_PERSONA_CONFIG,
+  EMPTY_BILLING_SUMMARY,
+  EMPTY_CHANNEL_METRICS,
+  EMPTY_CONVERSION_FUNNEL,
+  EMPTY_KPI_SUMMARY,
+  EMPTY_WORKSPACE_SETTINGS,
+} from "@/lib/crm/defaults";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type {
   ActivityFeedItem,
@@ -506,11 +502,11 @@ export function mapDealRowToUi(
     company: row.company,
     niche: row.niche ?? contact?.niche ?? "Enterprise SaaS",
     contactName: contact?.full_name ?? row.company,
-    contactEmail: contact?.email ?? "contact@enterprise.io",
+    contactEmail: contact?.email ?? "",
     stage: dealStageToUi(row.stage),
     value: Number(row.value ?? 0),
     probability: row.win_probability,
-    owner: ownerMember?.full_name ?? "Marcus Vance",
+    owner: ownerMember?.full_name ?? "Unassigned",
     closeDate: row.expected_close_date ?? formatIsoDate(row.created_at),
     aiAssisted: row.ai_assisted,
     lastTouch: formatRelativeTime(row.updated_at),
@@ -615,17 +611,17 @@ export function mapConversationWithMessagesToUi(
     contactId: conv.contact_id ?? "",
     contactName,
     contactInitials: computeInitials(contactName, contact?.email),
-    company: contact?.company ?? "Enterprise Prospect",
-    contactTitle: contact?.title ?? "Stakeholder",
-    contactEmail: contact?.email ?? "visitor@enterprise.io",
+    company: contact?.company ?? "Prospect",
+    contactTitle: contact?.title ?? "",
+    contactEmail: contact?.email ?? "",
     channel: channelToUi(conv.channel),
     status: conv.ai_paused && status === "AI Active" ? "Human Assigned" : status,
     inboxBucket: bucket,
     intent: conv.intent ?? "General inquiry",
-    confidence: Number(conv.confidence_score ?? 0.9),
-    leadScore: contact?.lead_score ?? 65,
-    estimatedValue: Number(contact?.estimated_value ?? 25000),
-    pipelineStage: contact ? dealStageToUi(contact.deal_stage) : "Qualified",
+    confidence: Number(conv.confidence_score ?? 0),
+    leadScore: contact?.lead_score ?? 0,
+    estimatedValue: Number(contact?.estimated_value ?? 0),
+    pipelineStage: contact ? dealStageToUi(contact.deal_stage) : "New Lead",
     crmSynced: Boolean(contact),
     assignedTo: assignee?.full_name ?? "Kestrel AI",
     slackChannel: conv.slack_channel ?? contact?.slack_channel ?? "#sales-escalations",
@@ -688,9 +684,9 @@ export function mapTaskRowToUi(
     dueBucket,
     priority: taskPriorityToUi(row.priority, row.task_type),
     status: taskStatusToUi(row.status),
-    assignee: assignee?.full_name ?? "Marcus Vance",
-    relatedCompany: deal?.company ?? contact?.company ?? "Workspace",
-    relatedContact: contact?.full_name ?? "Team Contact",
+    assignee: assignee?.full_name ?? "Unassigned",
+    relatedCompany: deal?.company ?? contact?.company ?? "",
+    relatedContact: contact?.full_name ?? "",
     relatedDeal: deal?.title,
     type: taskType,
     aiGenerated: row.is_ai_generated,
@@ -756,7 +752,7 @@ export function mapDocumentChunksToUi(
 export function mapAgentConfigRowToUi(
   row: AgentConfigRow | null
 ): AiPersonaConfig {
-  if (!row) return AI_PERSONA_CONFIG;
+  if (!row) return EMPTY_AI_PERSONA_CONFIG;
 
   const rawRules = Array.isArray(row.escalation_rules)
     ? row.escalation_rules
@@ -794,8 +790,7 @@ export function mapAgentConfigRowToUi(
     crmSyncEnabled: row.sync_qualified_leads,
     greetingMessage: row.greeting_message,
     systemPrompt: row.system_prompt,
-    escalationRules:
-      rules.length > 0 ? rules : AI_PERSONA_CONFIG.escalationRules,
+    escalationRules: rules,
   };
 }
 
@@ -828,9 +823,7 @@ export function mapWorkflowRowToUi(row: N8nWorkflowRow): WorkflowItem {
       pipelineSteps.length > 0
         ? pipelineSteps
         : [row.trigger_label, "RAG / Enrichment", "CRM & Slack Action"],
-    webhookUrl:
-      row.webhook_url ??
-      `https://n8n.kestrelcrm.io/webhook/${row.id.slice(0, 8)}`,
+    webhookUrl: row.webhook_url ?? "",
     runsToday: Math.max(0, Math.round(row.run_count / 12)),
     runsLast30d: row.run_count,
     successRatePct: Number(row.success_rate_pct),
@@ -950,7 +943,7 @@ export function mapBillingToUi(
   invoices: BillingInvoiceRow[],
   activeSeatsUsed: number
 ): BillingSummary {
-  if (!sub) return BILLING_SUMMARY;
+  if (!sub) return EMPTY_BILLING_SUMMARY;
 
   const mappedInvoices: InvoiceRecord[] = invoices.map((inv) => ({
     id: inv.invoice_number || inv.id,
@@ -965,10 +958,10 @@ export function mapBillingToUi(
     billingCycle: billingCycleToUi(sub.billing_cycle),
     monthlyPriceUsd: sub.monthly_price_usd,
     renewalDate: sub.renewal_date,
-    paymentMethodBrand: sub.card_brand ?? "Visa",
-    paymentMethodLast4: sub.card_last4 ?? "4242",
-    paymentMethodExpiry: sub.card_expiry ?? "08/28",
-    billingEmail: sub.billing_email ?? "billing@enterprise.io",
+    paymentMethodBrand: sub.card_brand ?? "",
+    paymentMethodLast4: sub.card_last4 ?? "",
+    paymentMethodExpiry: sub.card_expiry ?? "",
+    billingEmail: sub.billing_email ?? "",
     aiQueriesUsed: sub.ai_queries_used,
     aiQueriesLimit: sub.ai_queries_limit,
     knowledgeChunksUsed: sub.vector_chunks_used,
@@ -977,7 +970,7 @@ export function mapBillingToUi(
     slackSeatsLimit: sub.slack_seats_limit,
     n8nExecutionsUsed: sub.n8n_executions_used,
     n8nExecutionsLimit: sub.n8n_executions_limit,
-    seatsUsed: Math.max(1, activeSeatsUsed),
+    seatsUsed: activeSeatsUsed,
     seatsLimit: sub.team_seats_limit,
     invoices: mappedInvoices,
   };
@@ -987,7 +980,7 @@ export function mapWorkspaceAndSecretsToSettings(
   ws: WorkspaceRow | null,
   secrets: WorkspaceSecretRow | null
 ): WorkspaceSettings {
-  if (!ws) return WORKSPACE_SETTINGS;
+  if (!ws) return EMPTY_WORKSPACE_SETTINGS;
 
   return {
     workspaceId: ws.id,
@@ -1013,15 +1006,10 @@ export function mapWorkspaceAndSecretsToSettings(
     byokAnthropicKey: secrets?.byok_anthropic_key_last4
       ? `sk-ant-••••••••••••••••••••${secrets.byok_anthropic_key_last4}`
       : "",
-    n8nBaseUrl: secrets?.n8n_base_url ?? WORKSPACE_SETTINGS.n8nBaseUrl,
-    n8nIngestionWebhookUrl:
-      secrets?.n8n_ingestion_webhook_url ??
-      WORKSPACE_SETTINGS.n8nIngestionWebhookUrl,
-    n8nChatWebhookUrl:
-      secrets?.n8n_chat_webhook_url ?? WORKSPACE_SETTINGS.n8nChatWebhookUrl,
-    n8nResyncWebhookUrl:
-      secrets?.n8n_resync_webhook_url ??
-      WORKSPACE_SETTINGS.n8nResyncWebhookUrl,
+    n8nBaseUrl: secrets?.n8n_base_url ?? "",
+    n8nIngestionWebhookUrl: secrets?.n8n_ingestion_webhook_url ?? "",
+    n8nChatWebhookUrl: secrets?.n8n_chat_webhook_url ?? "",
+    n8nResyncWebhookUrl: secrets?.n8n_resync_webhook_url ?? "",
   };
 }
 
@@ -1045,7 +1033,7 @@ export function buildWebhookEndpointsFromWorkflows(
   workflows: WorkflowItem[]
 ): WebhookEndpoint[] {
   const webhookWfs = workflows.filter((w) => w.triggerType === "Webhook");
-  if (webhookWfs.length === 0) return WEBHOOK_ENDPOINTS;
+  if (webhookWfs.length === 0) return [];
 
   return webhookWfs.map((wf) => ({
     id: `wh-${wf.id}`,
@@ -1080,19 +1068,28 @@ export function buildIntegrationsFromWorkspace(params: {
   const activeWorkflowsCount = params.workflows.filter((w) => w.active).length;
   const latestKey = params.apiKeys[0];
 
-  return INTEGRATIONS_LIST.map((item) => {
+  return DEFAULT_INTEGRATION_CATALOG.map((item) => {
     if (item.id === "int-slack") {
       return {
         ...item,
         connected: activeSlackCount > 0,
-        accountLabel: `${activeSlackCount} active channel routes`,
+        accountLabel:
+          activeSlackCount > 0
+            ? `${activeSlackCount} active channel routes`
+            : "Not connected",
         events24h: params.slackMappings.reduce((s, m) => s + m.messages24h, 0),
       };
     }
     if (item.id === "int-n8n") {
       return {
         ...item,
-        connected: activeWorkflowsCount > 0,
+        connected: activeWorkflowsCount > 0 || Boolean(params.settings.n8nBaseUrl),
+        accountLabel:
+          activeWorkflowsCount > 0
+            ? `${activeWorkflowsCount} active workflows`
+            : params.settings.n8nBaseUrl
+            ? "Endpoint configured"
+            : "Not configured",
         endpointUrl: params.settings.n8nBaseUrl,
         events24h: params.workflows.reduce((s, w) => s + w.runsToday, 0),
       };
@@ -1101,7 +1098,11 @@ export function buildIntegrationsFromWorkspace(params: {
       return {
         ...item,
         connected: params.apiKeys.length > 0,
-        apiKeyMasked: latestKey?.maskedKey ?? item.apiKeyMasked,
+        accountLabel:
+          params.apiKeys.length > 0
+            ? `${params.apiKeys.length} active API keys`
+            : "No API keys created",
+        apiKeyMasked: latestKey?.maskedKey ?? "",
       };
     }
     return item;
@@ -1179,7 +1180,7 @@ export function buildNotificationsFromLiveTables(params: {
     });
   }
 
-  return items.length > 0 ? items.slice(0, 10) : WORKSPACE_NOTIFICATIONS;
+  return items.slice(0, 10);
 }
 
 export function buildActivityTimelineFromLiveTables(params: {
@@ -1253,99 +1254,44 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
     deals,
   } = params;
 
-  // Fallback gracefully to mock analytics if live workspace has no operational records yet
+  const daysBack = range === "7d" ? 7 : range === "90d" ? 90 : 30;
+  const bucketCount = range === "7d" ? 7 : range === "90d" ? 13 : 15;
+  const stepDays = Math.max(1, Math.floor(daysBack / bucketCount));
+
+  // Return genuine zeroed state when the workspace has no operational records yet
   if (
     conversations.length === 0 &&
     contacts.length === 0 &&
-    deals.length === 0
+    deals.length === 0 &&
+    messages.length === 0
   ) {
-    const baseSeries =
-      range === "7d"
-        ? DAILY_METRICS_30D.slice(-7)
-        : range === "30d"
-        ? DAILY_METRICS_30D
-        : DAILY_METRICS_90D_WEEKLY;
-    const totalQueriesAllChannels = CHANNEL_BREAKDOWN.reduce(
-      (sum, c) => sum + c.queries,
-      0
-    );
-    const selectedChannel =
-      channelFilter === "All"
-        ? null
-        : CHANNEL_BREAKDOWN.find((c) => c.channel === channelFilter) ?? null;
-    const channelWeight = selectedChannel
-      ? selectedChannel.queries / totalQueriesAllChannels
-      : 1;
-    const rangeMultiplier =
-      range === "7d" ? 0.255 : range === "90d" ? 2.82 : 1;
-
-    const effectiveResolution = selectedChannel
-      ? selectedChannel.aiResolutionPct
-      : KPI_SUMMARY.resolutionRatePct;
-    const effectiveConversion = selectedChannel
-      ? selectedChannel.conversionRatePct
-      : KPI_SUMMARY.conversionRatePct;
-    const effectiveResponseSec = selectedChannel
-      ? selectedChannel.avgResponseSec
-      : KPI_SUMMARY.avgFirstResponseSec;
+    const emptySeries: DailyMetricPoint[] = [];
+    for (let i = bucketCount - 1; i >= 0; i -= 1) {
+      const end = Date.now() - i * stepDays * 24 * 60 * 60 * 1000;
+      const dt = new Date(end);
+      emptySeries.push({
+        date: dt.toISOString().slice(0, 10),
+        label: dt.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        }),
+        aiQueries: 0,
+        leadsCaptured: 0,
+        escalations: 0,
+        conversions: 0,
+        hoursSaved: 0,
+        pipelineUsd: 0,
+      });
+    }
 
     return {
-      summary: {
-        ...KPI_SUMMARY,
-        totalConversations: Math.round(
-          KPI_SUMMARY.totalConversations * rangeMultiplier * channelWeight
-        ),
-        aiQueries30d: Math.round(
-          KPI_SUMMARY.aiQueries30d * rangeMultiplier * channelWeight
-        ),
-        leadsCaptured30d: Math.round(
-          KPI_SUMMARY.leadsCaptured30d * rangeMultiplier * channelWeight
-        ),
-        escalationCount: Math.round(
-          KPI_SUMMARY.escalationCount * rangeMultiplier * channelWeight
-        ),
-        escalationRatePct: Number((100 - effectiveResolution).toFixed(1)),
-        resolutionRatePct: effectiveResolution,
-        conversionRatePct: effectiveConversion,
-        avgFirstResponseSec: effectiveResponseSec,
-        hoursSaved30d: Math.round(
-          KPI_SUMMARY.hoursSaved30d * rangeMultiplier * channelWeight
-        ),
-        valueSavedUsd: Math.round(
-          KPI_SUMMARY.valueSavedUsd * rangeMultiplier * channelWeight
-        ),
-        pipelineInfluencedUsd: Math.round(
-          KPI_SUMMARY.pipelineInfluencedUsd *
-            (range === "7d" ? 0.28 : range === "90d" ? 2.45 : 1) *
-            channelWeight
-        ),
-      },
-      series: baseSeries.map((pt) => ({
-        ...pt,
-        aiQueries: Math.max(1, Math.round(pt.aiQueries * channelWeight)),
-        leadsCaptured: Math.max(1, Math.round(pt.leadsCaptured * channelWeight)),
-        escalations: Math.max(1, Math.round(pt.escalations * channelWeight)),
-        conversions: Math.max(1, Math.round(pt.conversions * channelWeight)),
-        hoursSaved: Math.max(1, Math.round(pt.hoursSaved * channelWeight)),
-        pipelineUsd: Math.round(pt.pipelineUsd * channelWeight),
-      })),
-      channels: CHANNEL_BREAKDOWN.map((ch) => ({
-        ...ch,
-        queries: Math.round(ch.queries * rangeMultiplier),
-        leadsCaptured: Math.round(ch.leadsCaptured * rangeMultiplier),
-        escalations: Math.round(ch.escalations * rangeMultiplier),
-      })),
-      funnel: CONVERSION_FUNNEL.map((stage) => ({
-        ...stage,
-        count: Math.max(
-          1,
-          Math.round(stage.count * rangeMultiplier * channelWeight)
-        ),
-      })),
+      summary: EMPTY_KPI_SUMMARY,
+      series: emptySeries,
+      channels: EMPTY_CHANNEL_METRICS,
+      funnel: EMPTY_CONVERSION_FUNNEL,
     };
   }
 
-  const daysBack = range === "7d" ? 7 : range === "90d" ? 90 : 30;
   const cutoffMs = Date.now() - daysBack * 24 * 60 * 60 * 1000;
 
   const filteredConvs = conversations.filter((c) => {
@@ -1369,7 +1315,7 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
   const aiMessagesCount = filteredMsgs.filter(
     (m) => m.sender_role === "ai_agent"
   ).length;
-  const totalConvs = Math.max(filteredConvs.length, filteredContacts.length);
+  const totalConvs = filteredConvs.length;
   const escalations = filteredConvs.filter(
     (c) => c.status === "escalated_slack" || c.status === "pending_handoff"
   ).length;
@@ -1377,34 +1323,27 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
   const resolutionRatePct =
     totalConvs > 0
       ? Number(((resolvedOrAuto / totalConvs) * 100).toFixed(1))
-      : 84.2;
-  const escalationRatePct = Number((100 - resolutionRatePct).toFixed(1));
+      : 0;
+  const escalationRatePct =
+    totalConvs > 0 ? Number(((escalations / totalConvs) * 100).toFixed(1)) : 0;
   const leadsCaptured = filteredContacts.length;
   const closedWonDeals = deals.filter((d) => d.stage === "closed_won");
   const pipelineInfluencedUsd = deals.reduce(
     (sum, d) => sum + Number(d.value ?? 0),
     0
   );
+  const conversionBase = Math.max(totalConvs, leadsCaptured);
   const conversionRatePct =
-    totalConvs > 0
-      ? Number(
-          (
-            (Math.max(closedWonDeals.length, leadsCaptured * 0.28) /
-              Math.max(1, totalConvs)) *
-            100
-          ).toFixed(1)
-        )
-      : 18.4;
+    conversionBase > 0
+      ? Number(((closedWonDeals.length / conversionBase) * 100).toFixed(1))
+      : 0;
 
-  const hoursSaved = Math.max(
-    1,
-    Math.round((aiMessagesCount * 8 + totalConvs * 14) / 60)
-  );
+  const hoursSaved =
+    aiMessagesCount > 0 || totalConvs > 0
+      ? Math.round((aiMessagesCount * 8 + totalConvs * 14) / 60)
+      : 0;
   const valueSavedUsd = hoursSaved * 78;
 
-  // Build daily points across range
-  const bucketCount = range === "7d" ? 7 : range === "90d" ? 13 : 15;
-  const stepDays = Math.max(1, Math.floor(daysBack / bucketCount));
   const series: DailyMetricPoint[] = [];
 
   for (let i = bucketCount - 1; i >= 0; i -= 1) {
@@ -1420,6 +1359,10 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
       const t = Date.parse(c.last_message_at || c.created_at);
       return t >= start && t <= end;
     });
+    const bucketConvIds = new Set(bucketConvs.map((c) => c.id));
+    const bucketAiMsgs = filteredMsgs.filter(
+      (m) => m.sender_role === "ai_agent" && bucketConvIds.has(m.conversation_id)
+    ).length;
     const bucketLeads = filteredContacts.filter((c) => {
       const t = Date.parse(c.created_at);
       return t >= start && t <= end;
@@ -1431,28 +1374,17 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
     series.push({
       date: dt.toISOString().slice(0, 10),
       label,
-      aiQueries: Math.max(bucketConvs.length * 3, aiMessagesCount > 0 && i === 0 ? aiMessagesCount : 0),
+      aiQueries: bucketAiMsgs,
       leadsCaptured: bucketLeads.length,
       escalations: bucketEsc,
-      conversions: bucketLeads.filter((l) => l.deal_stage === "closed_won").length,
-      hoursSaved: Math.max(1, Math.round((bucketConvs.length * 14) / 60)),
+      conversions: bucketLeads.filter((l) => l.deal_stage === "closed_won")
+        .length,
+      hoursSaved: Math.round((bucketAiMsgs * 8 + bucketConvs.length * 14) / 60),
       pipelineUsd: bucketLeads.reduce(
         (sum, l) => sum + Number(l.estimated_value ?? 0),
         0
       ),
     });
-  }
-
-  // Ensure chart always renders non-flat context if all records landed on today
-  const hasAnySeries = series.some((pt) => pt.aiQueries > 0 || pt.leadsCaptured > 0);
-  if (!hasAnySeries && series.length > 0) {
-    series[series.length - 1] = {
-      ...series[series.length - 1],
-      aiQueries: Math.max(aiMessagesCount, totalConvs * 2),
-      leadsCaptured,
-      escalations,
-      pipelineUsd: pipelineInfluencedUsd,
-    };
   }
 
   const allChannels: ChannelType[] = [
@@ -1464,22 +1396,22 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
 
   const channels: ChannelMetric[] = allChannels.map((chLabel, idx) => {
     const chConvs = conversations.filter((c) => channelToUi(c.channel) === chLabel);
+    const chConvIds = new Set(chConvs.map((c) => c.id));
     const chLeads = contacts.filter((c) => channelToUi(c.channel) === chLabel);
     const chEsc = chConvs.filter((c) => c.status === "escalated_slack").length;
-    const queries = Math.max(
-      chConvs.length * 4,
-      messages.filter((m) => chConvs.some((c) => c.id === m.conversation_id)).length
-    );
+    const queries = messages.filter(
+      (m) => m.sender_role === "ai_agent" && chConvIds.has(m.conversation_id)
+    ).length;
     const resPct =
       chConvs.length > 0
         ? Number(
             (((chConvs.length - chEsc) / chConvs.length) * 100).toFixed(1)
           )
-        : 88.0;
+        : 0;
     const convPct =
       chConvs.length > 0
-        ? Number(((chLeads.length / Math.max(1, chConvs.length)) * 100).toFixed(1))
-        : 18.0;
+        ? Number(((chLeads.length / chConvs.length) * 100).toFixed(1))
+        : 0;
 
     return {
       id: `ch-live-${idx}`,
@@ -1496,14 +1428,19 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
       leadsCaptured: chLeads.length,
       conversionRatePct: Math.min(100, convPct),
       aiResolutionPct: resPct,
-      avgResponseSec: chLabel === "Slack Connect" ? 1.8 : 2.1,
+      avgResponseSec: 0,
       escalations: chEsc,
-      status: resPct >= 82 ? "Optimal" : resPct >= 68 ? "Monitoring" : "Needs Tuning",
+      status:
+        chConvs.length === 0 || resPct >= 82
+          ? "Optimal"
+          : resPct >= 68
+          ? "Monitoring"
+          : "Needs Tuning",
     };
   });
 
   const stageCounts = {
-    total: Math.max(totalConvs, contacts.length, 1),
+    total: Math.max(totalConvs, contacts.length),
     qualified: contacts.filter((c) =>
       ["qualified", "proposal_sent", "negotiation", "closed_won"].includes(
         c.deal_stage
@@ -1518,77 +1455,64 @@ export function buildDashboardAnalyticsFromLiveTables(params: {
     won: deals.filter((d) => d.stage === "closed_won").length,
   };
 
+  const pct = (num: number, denom: number) =>
+    denom > 0 ? Math.round((num / denom) * 100) : 0;
+
   const funnel: FunnelStageMetric[] = [
     {
       id: "fn-1",
       stage: "Inbound AI Conversations",
       count: stageCounts.total,
-      conversionFromPrevPct: 100,
-      shareOfTotalPct: 100,
+      conversionFromPrevPct: stageCounts.total > 0 ? 100 : 0,
+      shareOfTotalPct: stageCounts.total > 0 ? 100 : 0,
     },
     {
       id: "fn-2",
       stage: "Qualified Leads",
       count: stageCounts.qualified,
-      conversionFromPrevPct: Math.round(
-        (stageCounts.qualified / Math.max(1, stageCounts.total)) * 100
-      ),
-      shareOfTotalPct: Math.round(
-        (stageCounts.qualified / Math.max(1, stageCounts.total)) * 100
-      ),
+      conversionFromPrevPct: pct(stageCounts.qualified, stageCounts.total),
+      shareOfTotalPct: pct(stageCounts.qualified, stageCounts.total),
     },
     {
       id: "fn-3",
       stage: "Proposals Sent",
       count: stageCounts.proposal,
-      conversionFromPrevPct: Math.round(
-        (stageCounts.proposal / Math.max(1, stageCounts.qualified)) * 100
-      ),
-      shareOfTotalPct: Math.round(
-        (stageCounts.proposal / Math.max(1, stageCounts.total)) * 100
-      ),
+      conversionFromPrevPct: pct(stageCounts.proposal, stageCounts.qualified),
+      shareOfTotalPct: pct(stageCounts.proposal, stageCounts.total),
     },
     {
       id: "fn-4",
       stage: "Active Negotiations",
       count: stageCounts.negotiation,
-      conversionFromPrevPct: Math.round(
-        (stageCounts.negotiation / Math.max(1, stageCounts.proposal)) * 100
-      ),
-      shareOfTotalPct: Math.round(
-        (stageCounts.negotiation / Math.max(1, stageCounts.total)) * 100
-      ),
+      conversionFromPrevPct: pct(stageCounts.negotiation, stageCounts.proposal),
+      shareOfTotalPct: pct(stageCounts.negotiation, stageCounts.total),
     },
     {
       id: "fn-5",
       stage: "Closed Won Deals",
       count: stageCounts.won,
-      conversionFromPrevPct: Math.round(
-        (stageCounts.won / Math.max(1, stageCounts.negotiation)) * 100
-      ),
-      shareOfTotalPct: Math.round(
-        (stageCounts.won / Math.max(1, stageCounts.total)) * 100
-      ),
+      conversionFromPrevPct: pct(stageCounts.won, stageCounts.negotiation),
+      shareOfTotalPct: pct(stageCounts.won, stageCounts.total),
     },
   ];
 
   return {
     summary: {
       totalConversations: totalConvs,
-      conversationsDeltaPct: 14.2,
-      aiQueries30d: Math.max(aiMessagesCount, totalConvs * 2),
-      aiQueriesDeltaPct: 18.6,
+      conversationsDeltaPct: 0,
+      aiQueries30d: aiMessagesCount,
+      aiQueriesDeltaPct: 0,
       leadsCaptured30d: leadsCaptured,
-      leadsDeltaPct: 11.4,
+      leadsDeltaPct: 0,
       conversionRatePct: Math.min(100, conversionRatePct),
-      conversionDeltaPct: 3.1,
+      conversionDeltaPct: 0,
       escalationRatePct,
       escalationCount: escalations,
-      escalationDeltaPct: -2.4,
+      escalationDeltaPct: 0,
       hoursSaved30d: hoursSaved,
       valueSavedUsd,
       pipelineInfluencedUsd,
-      avgFirstResponseSec: 1.9,
+      avgFirstResponseSec: 0,
       resolutionRatePct,
     },
     series,

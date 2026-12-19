@@ -20,32 +20,17 @@ export function getChunksForSource(
   source: KnowledgeSource,
   chunksBySource: Record<string, KnowledgeChunkPreview[]>
 ): KnowledgeChunkPreview[] {
-  const existing = chunksBySource[source.id];
-  if (existing && existing.length > 0) return existing;
-  if (source.chunks === 0) return [];
+  return chunksBySource[source.id] ?? [];
+}
 
-  return [
-    {
-      id: `chk-${source.id}-1`,
-      sourceId: source.id,
-      chunkIndex: 1,
-      sectionTag: `${source.type} Overview`,
-      text: `Indexed knowledge segment extracted from ${source.title} (${source.urlOrPath}). Covers enterprise deployment architecture, operational guardrails, and verified customer answers.`,
-      similarity: 0.91,
-      tokens: 162,
-      updatedAt: source.lastSyncedAt,
-    },
-    {
-      id: `chk-${source.id}-2`,
-      sourceId: source.id,
-      chunkIndex: 2,
-      sectionTag: "Reference Metadata",
-      text: `Synchronized via ${source.syncFrequency} schedule (${source.sizeLabel}). Ready for semantic retrieval across Web Chat, Slack Connect, and Sandbox.`,
-      similarity: 0.87,
-      tokens: 138,
-      updatedAt: source.lastSyncedAt,
-    },
-  ];
+function scoreChunkAgainstPrompt(chunk: KnowledgeChunkPreview, terms: string[]): number {
+  if (terms.length === 0) return 0;
+  const hay = `${chunk.sectionTag} ${chunk.text}`.toLowerCase();
+  let hits = 0;
+  for (const term of terms) {
+    if (hay.includes(term)) hits += 1;
+  }
+  return hits / terms.length;
 }
 
 export function simulateRagTurn(params: {
@@ -57,140 +42,81 @@ export function simulateRagTurn(params: {
 }): SimulatedRagResult {
   const { prompt, persona, sources, activeScopes, chunksBySource } = params;
   const lower = prompt.toLowerCase();
+  const terms = lower
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !["the", "and", "for", "with", "that", "this", "what", "are", "can", "you", "how", "does"].includes(w));
 
   const scopedSources = sources.filter(
     (s) =>
-      activeScopes.includes(s.id) &&
+      (activeScopes.length === 0 || activeScopes.includes(s.id)) &&
       (s.status === "Indexed" || s.status === "Auto-synced" || s.status === "Syncing")
   );
 
-  const isOutOfScope =
-    lower.includes("bitcoin") ||
-    lower.includes("stock") ||
-    lower.includes("weather") ||
-    lower.includes("scraper") ||
-    lower.includes("recipe") ||
-    scopedSources.length === 0;
+  const candidateChunks: KnowledgeChunkPreview[] = [];
+  for (const src of scopedSources) {
+    candidateChunks.push(...getChunksForSource(src, chunksBySource));
+  }
+
+  const scoredChunks = candidateChunks
+    .map((chunk) => {
+      const lexical = scoreChunkAgainstPrompt(chunk, terms);
+      const similarity = lexical > 0 ? Math.min(0.98, Number((0.65 + lexical * 0.33).toFixed(2))) : chunk.similarity * 0.5;
+      return { chunk: { ...chunk, similarity }, lexical };
+    })
+    .filter((entry) => entry.lexical > 0)
+    .sort((a, b) => b.chunk.similarity - a.chunk.similarity)
+    .slice(0, persona.topK);
+
+  const selectedChunks = scoredChunks.map((e) => e.chunk);
+  const hasRealMatches = selectedChunks.length > 0;
+  const confidence = hasRealMatches
+    ? selectedChunks[0].similarity
+    : scopedSources.length === 0
+    ? 0
+    : 0.25;
 
   const isEscalation =
     lower.includes("redline") ||
     lower.includes("msa") ||
     lower.includes("discount") ||
-    lower.includes("25%") ||
     lower.includes("baa") ||
     lower.includes("legal");
 
-  const isPricing =
-    lower.includes("price") ||
-    lower.includes("pricing") ||
-    lower.includes("cost") ||
-    lower.includes("plan") ||
-    lower.includes("seat");
-
-  const isDemo =
-    lower.includes("demo") ||
-    lower.includes("tour") ||
-    lower.includes("book") ||
-    lower.includes("scim") ||
-    lower.includes("okta");
-
-  const isWebhook =
-    lower.includes("webhook") ||
-    lower.includes("rate") ||
-    lower.includes("api") ||
-    lower.includes("throughput");
-
-  const candidateChunks: KnowledgeChunkPreview[] = [];
-  for (const src of scopedSources) {
-    const srcChunks = getChunksForSource(src, chunksBySource);
-    candidateChunks.push(...srcChunks);
-  }
-
-  let selectedChunks: KnowledgeChunkPreview[] = [];
+  const latencyMs = 240;
   let replyMarkdown = "";
-  let confidence = 0.93;
   let triggeredAction: string | null = null;
-  let latencyMs = 410;
 
-  if (isOutOfScope) {
-    confidence = 0.34;
-    latencyMs = 285;
-    selectedChunks = [];
-    if (persona.strictFallback) {
-      replyMarkdown = `I cannot verify an answer to that request within your active indexed Knowledge Base (${scopedSources.length} scoped sources).\n\nUnder **Strict Fallback** mode, I do not speculate outside verified documentation. Would you like me to connect you with a specialist in **${persona.slackAlertChannel}**?`;
-      triggeredAction = `Guardrail: Strict Fallback Activated · Ready to route to ${persona.slackAlertChannel}`;
-    } else {
-      replyMarkdown =
-        "This topic falls outside our standard enterprise CRM documentation, though our solutions team can discuss custom workflows during a discovery call.";
-      triggeredAction = "Low Confidence Warning (< threshold)";
-    }
+  if (scopedSources.length === 0 || candidateChunks.length === 0) {
+    replyMarkdown =
+      "Your workspace does not have any indexed knowledge sources yet. Upload a document, URL, or API schema in **Knowledge Base** so responses can be grounded in your real data.";
+    triggeredAction = "No indexed knowledge sources found";
   } else if (isEscalation) {
-    confidence = 0.76;
-    latencyMs = 520;
-    selectedChunks = candidateChunks
-      .filter((c) => c.sourceId === "kb-02" || c.sourceId === "kb-04")
-      .slice(0, persona.topK);
-
-    replyMarkdown =
-      "Our **Enterprise Scale** tier supports a countersigned **HIPAA BAA** with zero-data-retention inference. However, custom **MSA redlines** and volume discounts **above 15%** require human review.\n\n- Escalated context and transcript to **" +
-      persona.slackAlertChannel +
-      "**\n- Tagged **Account Executive & Legal Ops** for same-day review";
-    triggeredAction = `Slack Escalation -> ${persona.slackAlertChannel} (n8n Legal Workflow)`;
-  } else if (isPricing) {
-    confidence = 0.95;
-    latencyMs = 390;
-    selectedChunks = candidateChunks
-      .filter((c) => c.sourceId === "kb-04" || c.sourceId === "kb-01")
-      .slice(0, persona.topK);
-
-    if (selectedChunks.length === 0 && persona.strictFallback) {
-      confidence = 0.42;
-      replyMarkdown =
-        "The **Pricing & Packaging Matrix** source is currently excluded from your active source scope. Re-enable `2026 Enterprise Pricing & Packaging Matrix.pdf` to retrieve exact tier rates.";
-      triggeredAction = "Scope Restriction: Pricing Source Excluded";
+    replyMarkdown = hasRealMatches
+      ? `Based on your indexed sources, this request involves legal or custom commercial terms that require human review.\n\n- Ready to route context to **${persona.slackAlertChannel}**`
+      : `This request involves legal or custom commercial terms. I recommend escalating this thread to **${persona.slackAlertChannel}** for human review.`;
+    triggeredAction = `Slack Escalation -> ${persona.slackAlertChannel}`;
+  } else if (!hasRealMatches) {
+    if (persona.strictFallback) {
+      replyMarkdown = `I could not find supporting passages for that question in your active Knowledge Base (${scopedSources.length} indexed source${scopedSources.length === 1 ? "" : "s"}).\n\nUnder **Strict Fallback** mode, I do not speculate outside verified documentation. Would you like to route this to **${persona.slackAlertChannel}**?`;
+      triggeredAction = `Strict Fallback Activated · Ready to route to ${persona.slackAlertChannel}`;
     } else {
-      replyMarkdown =
-        "**Enterprise Scale** is **$1,490/month** (billed annually) and includes:\n- **50,000 AI queries/month** & **10,000 vector chunks**\n- **15 human CRM seats** with Okta SCIM & Slack Connect routing\n- **Bi-directional n8n CRM sync** across deals and tasks";
-      triggeredAction = persona.crmSyncEnabled
-        ? "CRM Sync: Logged Pricing Intent (+12 Lead Score)"
-        : null;
+      replyMarkdown = `No directly matching passages were found in your ${scopedSources.length} indexed source(s). Try adding documentation covering this topic or adjusting your source scope.`;
+      triggeredAction = "Low Confidence (< threshold)";
     }
-  } else if (isDemo) {
-    confidence = 0.96;
-    latencyMs = 430;
-    selectedChunks = candidateChunks
-      .filter((c) => c.sourceId === "kb-03" || c.sourceId === "kb-04")
-      .slice(0, persona.topK);
-
-    replyMarkdown =
-      "Yes—our **Enterprise** tier includes **SAML 2.0 SSO** and automated **Okta SCIM 2.0** directory sync for 50+ seats.\n\nI can book a 20-minute **Solutions Engineer architecture walkthrough** this week and sync your team profile directly to our AE pipeline.";
-    triggeredAction = persona.crmSyncEnabled
-      ? "n8n Action: Created Qualified Lead & Demo Booking Link"
-      : "Demo Scheduling Prompted";
-  } else if (isWebhook) {
-    confidence = 0.93;
-    latencyMs = 365;
-    selectedChunks = candidateChunks
-      .filter((c) => c.sourceId === "kb-05")
-      .slice(0, persona.topK);
-
-    replyMarkdown =
-      "Our **Enterprise Webhook Gateway** sustains up to **60,000 events/hour** (`1,000 req/min`) with HMAC-SHA256 verification, exponential backoff, and idempotency keys.";
-    triggeredAction = "Technical Spec Verified";
   } else {
-    confidence = 0.89;
-    latencyMs = 405;
-    selectedChunks = candidateChunks.slice(0, Math.min(2, persona.topK));
-    replyMarkdown = `Based on your indexed Knowledge Base, **${persona.name}** (${persona.tone}) handles enterprise security, Okta SCIM provisioning, webhook throughput, and Slack Connect escalations automatically.`;
-    triggeredAction = persona.crmSyncEnabled
-      ? "CRM Sync: Updated Thread Intent"
-      : null;
-  }
-
-  if (confidence < persona.confidenceThreshold && !isOutOfScope) {
-    triggeredAction = `Confidence ${Math.round(confidence * 100)}% < ${Math.round(
-      persona.confidenceThreshold * 100
-    )}% threshold -> Escalate to ${persona.slackAlertChannel}`;
+    const snippets = selectedChunks
+      .slice(0, 3)
+      .map((c) => `- **${c.sectionTag}**: ${c.text.slice(0, 260)}${c.text.length > 260 ? "…" : ""}`)
+      .join("\n");
+    replyMarkdown = `Here is what I found in your indexed Knowledge Base (**${persona.name}**):\n\n${snippets}`;
+    triggeredAction =
+      confidence < persona.confidenceThreshold
+        ? `Confidence ${Math.round(confidence * 100)}% < ${Math.round(
+            persona.confidenceThreshold * 100
+          )}% threshold -> Escalate to ${persona.slackAlertChannel}`
+        : persona.crmSyncEnabled
+        ? "Grounded response ready"
+        : null;
   }
 
   const citations: RagCitation[] = persona.requireCitation
@@ -208,8 +134,7 @@ export function simulateRagTurn(params: {
 
   const tokensUsed =
     Math.round(replyMarkdown.length / 4) +
-    selectedChunks.reduce((sum, c) => sum + c.tokens, 0) +
-    120;
+    selectedChunks.reduce((sum, c) => sum + c.tokens, 0);
 
   const payload = {
     agent: persona.name,

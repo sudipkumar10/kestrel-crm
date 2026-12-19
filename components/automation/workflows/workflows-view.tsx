@@ -953,23 +953,38 @@ export function WorkflowsView() {
             <Card>
               <CardContent className="p-10 text-center space-y-2">
                 <p className="text-sm font-medium text-foreground">
-                  No workflows match your active filters
+                  {workflows.length === 0
+                    ? "No workflows created yet"
+                    : "No workflows match your active filters"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Reset the trigger filter or create a new workflow pipeline.
+                  {workflows.length === 0
+                    ? "Create your first workflow pipeline to connect RAG triggers, CRM updates, and Slack alerts."
+                    : "Reset the trigger filter or create a new workflow pipeline."}
                 </p>
                 <div className="pt-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setTriggerFilter("All Triggers");
-                      setSearch("");
-                    }}
-                  >
-                    Reset Filters
-                  </Button>
+                  {workflows.length === 0 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setNewModalOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Create workflow</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setTriggerFilter("All Triggers");
+                        setSearch("");
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

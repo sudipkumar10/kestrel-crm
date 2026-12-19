@@ -764,10 +764,32 @@ export function ContactsView() {
                 <TableRow>
                   <TableCell
                     colSpan={columns.length}
-                    className="h-28 text-center text-xs text-muted-foreground"
+                    className="h-32 text-center"
                   >
-                    No contacts match your active filters. Try clearing stage or
-                    score constraints.
+                    {contacts.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center gap-2 py-2">
+                        <p className="text-sm font-medium text-foreground">
+                          No leads yet
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Add your first contact or lead to start building your CRM pipeline.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="mt-1"
+                          onClick={() => setActiveCrmModal("new-lead")}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add your first lead</span>
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        No contacts match your active filters. Try clearing stage or
+                        score constraints.
+                      </span>
+                    )}
                   </TableCell>
                 </TableRow>
               )}

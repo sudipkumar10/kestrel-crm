@@ -472,9 +472,31 @@ export function TasksView() {
                   <TableRow>
                     <TableCell
                       colSpan={columns.length}
-                      className="h-24 text-center text-xs text-muted-foreground"
+                      className="h-28 text-center"
                     >
-                      No tasks match your current filters.
+                      {tasks.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-2 py-2">
+                          <p className="text-sm font-medium text-foreground">
+                            No tasks yet
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Create your first follow-up task to keep deals and escalations on track.
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="mt-1"
+                            onClick={() => setActiveCrmModal("new-task")}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Create task</span>
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          No tasks match your current filters.
+                        </span>
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

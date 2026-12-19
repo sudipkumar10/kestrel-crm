@@ -783,9 +783,22 @@ export function KnowledgeBaseView() {
                 <TableRow>
                   <TableCell
                     colSpan={columns.length}
-                    className="h-24 text-center text-xs text-muted-foreground"
+                    className="h-28 text-center"
                   >
-                    No knowledge sources match your current filter.
+                    {sources.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center gap-1.5 py-2">
+                        <p className="text-sm font-medium text-foreground">
+                          No knowledge sources yet
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Use the ingestion panel above to upload your first PDF, crawl a URL, or connect a REST API spec.
+                        </p>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        No knowledge sources match your current filter.
+                      </span>
+                    )}
                   </TableCell>
                 </TableRow>
               )}

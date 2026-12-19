@@ -487,6 +487,26 @@ export function DealsView() {
             <TableRowsSkeleton rows={5} cols={5} />
           </CardContent>
         </Card>
+      ) : deals.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center gap-2 py-14 text-center">
+            <p className="text-sm font-medium text-foreground">
+              No deals in your pipeline yet
+            </p>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              Create your first deal to start tracking opportunities across stages.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-2"
+              onClick={() => setActiveCrmModal("new-deal")}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Create your first deal</span>
+            </Button>
+          </CardContent>
+        </Card>
       ) : dealsViewMode === "kanban" ? (
         <DealsKanban
           deals={filteredDeals}

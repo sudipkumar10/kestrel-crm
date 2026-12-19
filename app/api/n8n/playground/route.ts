@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  AI_PERSONA_CONFIG,
-  KNOWLEDGE_CHUNKS_BY_SOURCE,
-  KNOWLEDGE_SOURCES,
-} from "@/data/mock-data";
+import { EMPTY_AI_PERSONA_CONFIG } from "@/lib/crm/defaults";
 import {
   mapAgentConfigRowToUi,
   mapDocumentChunksToUi,
@@ -86,10 +82,9 @@ export async function POST(req: NextRequest) {
   const access = await requireWorkspaceAccess(input.workspace_id);
   if (!access.ok) return access.response;
 
-  let persona: AiPersonaConfig = AI_PERSONA_CONFIG;
-  let sources: KnowledgeSource[] = KNOWLEDGE_SOURCES;
-  let chunksBySource: Record<string, KnowledgeChunkPreview[]> =
-    KNOWLEDGE_CHUNKS_BY_SOURCE;
+  let persona: AiPersonaConfig = EMPTY_AI_PERSONA_CONFIG;
+  let sources: KnowledgeSource[] = [];
+  let chunksBySource: Record<string, KnowledgeChunkPreview[]> = {};
 
   if (!access.isDemoMode && access.supabase) {
     const supabase = access.supabase;

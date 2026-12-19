@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useCreateTaskMutation } from "@/hooks/use-crm-mutations";
+import { useTeamMembers } from "@/hooks/use-crm-data";
+import { useWorkspaceContext } from "@/components/providers/workspace-provider";
 import { useUiStore } from "@/stores/ui-store";
 import type { TaskItem, TaskPriority } from "@/types/crm";
 import {
@@ -15,25 +17,31 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-const OWNERS = [
-  "Marcus Vance",
-  "Claire Donovan",
-  "Tariq Al-Mansoor",
-  "Julia Lindstrom",
-];
-
 export function NewTaskDialog() {
   const createTaskMutation = useCreateTaskMutation();
+  const { data: teamMembers } = useTeamMembers();
+  const { user } = useWorkspaceContext();
   const activeCrmModal = useUiStore((s) => s.activeCrmModal);
   const setActiveCrmModal = useUiStore((s) => s.setActiveCrmModal);
+
+  const OWNERS = React.useMemo(() => {
+    const names = Array.from(
+      new Set(
+        [user?.fullName, ...teamMembers.map((m) => m.name)].filter(
+          (n): n is string => Boolean(n && n.trim())
+        )
+      )
+    );
+    return names.length > 0 ? names : ["Unassigned"];
+  }, [teamMembers, user?.fullName]);
 
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [relatedCompany, setRelatedCompany] = React.useState("");
   const [relatedContact, setRelatedContact] = React.useState("");
-  const [priority, setPriority] = React.useState<TaskPriority>("High");
+  const [priority, setPriority] = React.useState<TaskPriority>("Medium");
   const [type, setType] = React.useState<TaskItem["type"]>("Follow-up");
-  const [assignee, setAssignee] = React.useState("Marcus Vance");
+  const [assignee, setAssignee] = React.useState(user?.fullName ?? "Unassigned");
   const [dueDate, setDueDate] = React.useState("Today, 5:00 PM");
   const [dueBucket, setDueBucket] =
     React.useState<TaskItem["dueBucket"]>("Today");
@@ -91,7 +99,7 @@ export function NewTaskDialog() {
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Share updated DPA with Northstar Legal"
+              placeholder="e.g. Follow up on security questionnaire"
               required
             />
           </div>

@@ -112,13 +112,10 @@ export async function createInitialWorkspaceAction(
   const cookieStore = await cookies();
 
   if (!isSupabaseConfigured()) {
-    cookieStore.set(WORKSPACE_COOKIE_NAME, "ws-na-ent", {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 30,
-    });
-    return { ok: true, workspaceId: "ws-na-ent" };
+    return {
+      ok: false,
+      error: "Supabase is not configured in this environment.",
+    };
   }
 
   // 1. Always verify the authenticated user via the SSR server client first
@@ -240,25 +237,6 @@ export async function createInitialWorkspaceAction(
     };
   }
 
-  const defaultEscalationRules = [
-    {
-      id: "esc-1",
-      name: "Custom Legal / MSA Redline",
-      condition:
-        "Intent matches contract redlines, custom DPA, or liability cap changes",
-      targetChannel: slackChannel,
-      enabled: true,
-    },
-    {
-      id: "esc-2",
-      name: "Low Retrieval Confidence (< 0.72)",
-      condition:
-        "Top-K semantic similarity score falls below 0.72 across 2 turns",
-      targetChannel: slackChannel,
-      enabled: true,
-    },
-  ];
-
   const { error: agentError } = await db.from("agent_configs").insert({
     workspace_id: workspaceId,
     agent_name: "Kestrel Concierge",
@@ -275,7 +253,7 @@ export async function createInitialWorkspaceAction(
     escalate_on_trigger: true,
     slack_alert_channel: slackChannel,
     sync_qualified_leads: true,
-    escalation_rules: defaultEscalationRules,
+    escalation_rules: [],
   });
 
   if (agentError) {

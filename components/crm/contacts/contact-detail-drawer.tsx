@@ -85,7 +85,7 @@ export function ContactDetailDrawer({
     if (!noteDraft.trim()) return;
     const newNote = {
       id: `nt-${Date.now()}`,
-      author: user?.fullName ?? "Marcus Vance",
+      author: user?.fullName ?? "Team Member",
       timestamp: "Just now",
       body: noteDraft.trim(),
     };

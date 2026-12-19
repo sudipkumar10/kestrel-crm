@@ -230,7 +230,7 @@ export function OnboardingWizard({
                     <Building2 className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="ws-name"
-                      placeholder="Northstar Revenue Ops"
+                      placeholder="Acme Revenue Ops"
                       className="pl-8 text-xs"
                       {...form.register("workspaceName")}
                     />

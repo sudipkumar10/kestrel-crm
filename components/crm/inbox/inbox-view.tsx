@@ -34,6 +34,7 @@ import {
   useToggleAiPauseMutation,
 } from "@/hooks/use-crm-mutations";
 import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
+import { useWorkspaceContext } from "@/components/providers/workspace-provider";
 import { useUiStore } from "@/stores/ui-store";
 import { QueryErrorBanner, Skeleton } from "@/components/ui/skeleton";
 import type {
@@ -63,6 +64,8 @@ const SAMPLE_ATTACHMENTS = [
 export function InboxView() {
   const queryClient = useQueryClient();
   const { workspaceId, isDemoMode } = useActiveWorkspaceKey();
+  const { user } = useWorkspaceContext();
+  const currentActorName = user?.fullName ?? "Team Member";
   useInboxRealtime(workspaceId, isDemoMode);
 
   const {
@@ -161,10 +164,10 @@ export function InboxView() {
     const systemMsg: ConversationMessage = {
       id: `m-${Date.now()}`,
       sender: "human",
-      senderName: "Marcus Vance",
+      senderName: currentActorName,
       timestamp: "Just now",
       body: nextPaused
-        ? `Human takeover activated by **Marcus Vance**. Automated AI replies are paused for this thread.`
+        ? `Human takeover activated by **${currentActorName}**. Automated AI replies are paused for this thread.`
         : `AI Agent **${persona.name}** resumed automated handling for this thread.`,
       eventBanner: {
         type: nextPaused ? "ai_paused" : "ai_resumed",
@@ -189,7 +192,7 @@ export function InboxView() {
     const escMsg: ConversationMessage = {
       id: `m-${Date.now()}`,
       sender: "human",
-      senderName: "Marcus Vance",
+      senderName: currentActorName,
       timestamp: "Just now",
       body: `Escalated conversation summary and full transcript to **${activeThread.slackChannel}** for immediate deal team review.`,
       eventBanner: {
@@ -207,7 +210,7 @@ export function InboxView() {
 
     const act: ActivityFeedItem = {
       id: `act-${Date.now()}`,
-      actor: "Marcus Vance",
+      actor: currentActorName,
       actorType: "human",
       action: `escalated inbox thread to ${activeThread.slackChannel}`,
       target: `${activeThread.contactName} · ${activeThread.company}`,
@@ -228,7 +231,7 @@ export function InboxView() {
     const newMessage: ConversationMessage = {
       id: `m-${Date.now()}`,
       sender: "human",
-      senderName: "Marcus Vance",
+      senderName: currentActorName,
       timestamp: "Just now",
       body:
         composerText.trim() ||
@@ -490,8 +493,17 @@ export function InboxView() {
                 );
               })
             ) : (
-              <div className="p-6 text-center text-xs text-muted-foreground">
-                No threads match your filter selection.
+              <div className="p-6 text-center space-y-2">
+                <p className="text-xs font-medium text-foreground">
+                  {threads.length === 0
+                    ? "No conversations yet"
+                    : "No threads match your filter selection."}
+                </p>
+                {threads.length === 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Connect a channel or run a test in the AI Playground to see live threads appear here.
+                  </p>
+                )}
               </div>
             )}
           </div>

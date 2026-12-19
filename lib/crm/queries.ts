@@ -1,23 +1,11 @@
 "use client";
 
 import {
-  AI_PERSONA_CONFIG,
-  BILLING_SUMMARY,
-  CONTACTS_LEADS,
-  CONVERSATION_THREADS,
-  DEALS_PIPELINE,
-  KNOWLEDGE_CHUNKS_BY_SOURCE,
-  KNOWLEDGE_SOURCES,
-  N8N_WORKFLOWS,
-  PLAYGROUND_PRESETS,
-  SLACK_MAPPINGS,
-  TASKS_LIST,
-  TEAM_MEMBERS,
-  WORKFLOW_EXECUTIONS,
-  WORKSPACE_API_KEYS,
-  WORKSPACE_SETTINGS,
-  WORKSPACES,
-} from "@/data/mock-data";
+  EMPTY_AI_PERSONA_CONFIG,
+  EMPTY_BILLING_SUMMARY,
+  EMPTY_WORKSPACE_SETTINGS,
+  PLAYGROUND_PROMPT_TEMPLATES,
+} from "@/lib/crm/defaults";
 import { createClient } from "@/lib/supabase/client";
 import {
   buildActivityTimelineFromLiveTables,
@@ -135,7 +123,7 @@ export async function fetchWorkspacesQuery(
       // Fallback below
     }
   }
-  return WORKSPACES;
+  return [];
 }
 
 export async function fetchContactsQuery(
@@ -143,7 +131,7 @@ export async function fetchContactsQuery(
   isDemoMode: boolean
 ): Promise<ContactLead[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return CONTACTS_LEADS;
+    return [];
   }
 
   const supabase = createClient();
@@ -158,8 +146,6 @@ export async function fetchContactsQuery(
 
   if (contactsRes.error) throw new Error(contactsRes.error.message);
   const rows = (contactsRes.data ?? []) as ContactLeadRow[];
-  if (rows.length === 0) return CONTACTS_LEADS;
-
   return rows.map((row) => mapContactRowToUi(row, memberById));
 }
 
@@ -168,7 +154,7 @@ export async function fetchDealsQuery(
   isDemoMode: boolean
 ): Promise<DealItem[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return DEALS_PIPELINE;
+    return [];
   }
 
   const supabase = createClient();
@@ -190,7 +176,7 @@ export async function fetchDealsQuery(
   if (contactsRes.error) throw new Error(contactsRes.error.message);
 
   const dealRows = (dealsRes.data ?? []) as DealRow[];
-  if (dealRows.length === 0) return DEALS_PIPELINE;
+  if (dealRows.length === 0) return [];
 
   const contactById = new Map(
     ((contactsRes.data ?? []) as ContactLeadRow[]).map((c) => [c.id, c])
@@ -204,7 +190,7 @@ export async function fetchConversationsQuery(
   isDemoMode: boolean
 ): Promise<ConversationThread[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return CONVERSATION_THREADS;
+    return [];
   }
 
   const supabase = createClient();
@@ -232,7 +218,7 @@ export async function fetchConversationsQuery(
   if (contactsRes.error) throw new Error(contactsRes.error.message);
 
   const convRows = (convsRes.data ?? []) as ConversationRow[];
-  if (convRows.length === 0) return CONVERSATION_THREADS;
+  if (convRows.length === 0) return [];
 
   const contactById = new Map(
     ((contactsRes.data ?? []) as ContactLeadRow[]).map((c) => [c.id, c])
@@ -259,7 +245,7 @@ export async function fetchTasksQuery(
   isDemoMode: boolean
 ): Promise<TaskItem[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return TASKS_LIST;
+    return [];
   }
 
   const supabase = createClient();
@@ -280,7 +266,7 @@ export async function fetchTasksQuery(
 
   if (tasksRes.error) throw new Error(tasksRes.error.message);
   const taskRows = (tasksRes.data ?? []) as TaskRow[];
-  if (taskRows.length === 0) return TASKS_LIST;
+  if (taskRows.length === 0) return [];
 
   const contactById = new Map(
     ((contactsRes.data ?? []) as ContactLeadRow[]).map((c) => [c.id, c])
@@ -299,7 +285,7 @@ export async function fetchKnowledgeSourcesQuery(
   isDemoMode: boolean
 ): Promise<KnowledgeSource[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return KNOWLEDGE_SOURCES;
+    return [];
   }
 
   const supabase = createClient();
@@ -311,8 +297,6 @@ export async function fetchKnowledgeSourcesQuery(
 
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as KnowledgeSourceRow[];
-  if (rows.length === 0) return KNOWLEDGE_SOURCES;
-
   return rows.map(mapKnowledgeSourceRowToUi);
 }
 
@@ -321,7 +305,7 @@ export async function fetchKnowledgeChunksQuery(
   isDemoMode: boolean
 ): Promise<Record<string, KnowledgeChunkPreview[]>> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return KNOWLEDGE_CHUNKS_BY_SOURCE;
+    return {};
   }
 
   const supabase = createClient();
@@ -336,7 +320,7 @@ export async function fetchKnowledgeChunksQuery(
 
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as DocumentChunkRow[];
-  if (rows.length === 0) return KNOWLEDGE_CHUNKS_BY_SOURCE;
+  if (rows.length === 0) return {};
 
   return mapDocumentChunksToUi(rows);
 }
@@ -346,7 +330,7 @@ export async function fetchAiPersonaQuery(
   isDemoMode: boolean
 ): Promise<AiPersonaConfig> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return AI_PERSONA_CONFIG;
+    return EMPTY_AI_PERSONA_CONFIG;
   }
 
   const supabase = createClient();
@@ -361,7 +345,7 @@ export async function fetchAiPersonaQuery(
 }
 
 export async function fetchPlaygroundPresetsQuery(): Promise<PlaygroundPreset[]> {
-  return PLAYGROUND_PRESETS;
+  return PLAYGROUND_PROMPT_TEMPLATES;
 }
 
 export async function fetchWorkflowsQuery(
@@ -369,7 +353,7 @@ export async function fetchWorkflowsQuery(
   isDemoMode: boolean
 ): Promise<WorkflowItem[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return N8N_WORKFLOWS;
+    return [];
   }
 
   const supabase = createClient();
@@ -381,8 +365,6 @@ export async function fetchWorkflowsQuery(
 
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as N8nWorkflowRow[];
-  if (rows.length === 0) return N8N_WORKFLOWS;
-
   return rows.map(mapWorkflowRowToUi);
 }
 
@@ -391,7 +373,7 @@ export async function fetchWorkflowExecutionsQuery(
   isDemoMode: boolean
 ): Promise<WorkflowExecutionLog[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return WORKFLOW_EXECUTIONS;
+    return [];
   }
 
   const supabase = createClient();
@@ -409,7 +391,7 @@ export async function fetchWorkflowExecutionsQuery(
   if (wfRes.error) throw new Error(wfRes.error.message);
 
   const logs = (logsRes.data ?? []) as N8nExecutionLogRow[];
-  if (logs.length === 0) return WORKFLOW_EXECUTIONS;
+  if (logs.length === 0) return [];
 
   const wfById = new Map(
     ((wfRes.data ?? []) as N8nWorkflowRow[]).map((w) => [w.id, w])
@@ -430,7 +412,7 @@ export async function fetchSlackMappingsQuery(
   isDemoMode: boolean
 ): Promise<SlackChannelMapping[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return SLACK_MAPPINGS;
+    return [];
   }
 
   const supabase = createClient();
@@ -442,8 +424,6 @@ export async function fetchSlackMappingsQuery(
 
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as SlackRoutingRow[];
-  if (rows.length === 0) return SLACK_MAPPINGS;
-
   return rows.map(mapSlackRoutingRowToUi);
 }
 
@@ -477,7 +457,7 @@ export async function fetchTeamMembersQuery(
   isDemoMode: boolean
 ): Promise<TeamMember[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return TEAM_MEMBERS;
+    return [];
   }
 
   const supabase = createClient();
@@ -490,7 +470,7 @@ export async function fetchTeamMembersQuery(
       .neq("status", "resolved"),
   ]);
 
-  if (members.length === 0) return TEAM_MEMBERS;
+  if (members.length === 0) return [];
 
   const activeThreadCountByMemberId = new Map<string, number>();
   for (const conv of convsRes.data ?? []) {
@@ -512,7 +492,7 @@ export async function fetchBillingSummaryQuery(
   isDemoMode: boolean
 ): Promise<BillingSummary> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return BILLING_SUMMARY;
+    return EMPTY_BILLING_SUMMARY;
   }
 
   const supabase = createClient();
@@ -534,15 +514,14 @@ export async function fetchBillingSummaryQuery(
   ]);
 
   if (subRes.error) {
-    // Support/Sales agents may not have admin billing RLS SELECT access; fall back safely
-    return BILLING_SUMMARY;
+    return EMPTY_BILLING_SUMMARY;
   }
 
   const sub = (subRes.data as BillingSubscriptionRow | null) ?? null;
-  if (!sub) return BILLING_SUMMARY;
+  if (!sub) return EMPTY_BILLING_SUMMARY;
 
   const invoices = (invRes.data ?? []) as BillingInvoiceRow[];
-  return mapBillingToUi(sub, invoices, membersRes.count ?? 1);
+  return mapBillingToUi(sub, invoices, membersRes.count ?? 0);
 }
 
 export async function fetchWorkspaceSettingsQuery(
@@ -550,7 +529,7 @@ export async function fetchWorkspaceSettingsQuery(
   isDemoMode: boolean
 ): Promise<WorkspaceSettings> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return WORKSPACE_SETTINGS;
+    return EMPTY_WORKSPACE_SETTINGS;
   }
 
   const supabase = createClient();
@@ -582,7 +561,7 @@ export async function fetchApiKeysQuery(
   isDemoMode: boolean
 ): Promise<WorkspaceApiKey[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return WORKSPACE_API_KEYS;
+    return [];
   }
 
   const supabase = createClient();
@@ -668,11 +647,7 @@ export async function fetchActivityTimelineQuery(
   isDemoMode: boolean
 ): Promise<ActivityFeedItem[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return buildActivityTimelineFromLiveTables({
-      contacts: CONTACTS_LEADS,
-      conversations: CONVERSATION_THREADS,
-      executions: WORKFLOW_EXECUTIONS,
-    });
+    return [];
   }
 
   const [contacts, conversations, executions] = await Promise.all([
@@ -693,12 +668,7 @@ export async function fetchNotificationsQuery(
   isDemoMode: boolean
 ): Promise<WorkspaceNotification[]> {
   if (!isLiveSupabaseWorkspace(workspaceId, isDemoMode)) {
-    return buildNotificationsFromLiveTables({
-      conversations: CONVERSATION_THREADS,
-      sources: KNOWLEDGE_SOURCES,
-      executions: WORKFLOW_EXECUTIONS,
-      billing: BILLING_SUMMARY,
-    });
+    return [];
   }
 
   const [conversations, sources, executions, billing] = await Promise.all([

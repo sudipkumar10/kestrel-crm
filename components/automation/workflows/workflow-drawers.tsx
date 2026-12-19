@@ -84,7 +84,7 @@ export function NewWorkflowModal({
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "");
-    const webhookUrl = `https://n8n.kestrelcrm.io/webhook/${slug || wfId}`;
+    const webhookUrl = "";
     const pipelineSteps = stepsText
       .split(",")
       .map((s) => s.trim())

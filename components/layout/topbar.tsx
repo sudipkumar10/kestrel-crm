@@ -64,9 +64,9 @@ export function Topbar() {
     memberships[0] ??
     null;
 
-  const userName = user?.fullName ?? "Marcus Vance";
-  const userEmail = user?.email ?? "marcus.vance@kestrelcrm.io";
-  const userInitials = user?.initials ?? "MV";
+  const userName = user?.fullName ?? "Workspace User";
+  const userEmail = user?.email ?? "";
+  const userInitials = user?.initials ?? "U";
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

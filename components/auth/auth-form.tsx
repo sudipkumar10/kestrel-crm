@@ -534,7 +534,7 @@ export function AuthForm({
                       <User className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="auth-full-name"
-                        placeholder="Marcus Vance"
+                        placeholder="Alex Rivera"
                         className="pl-8 text-xs"
                         {...passwordForm.register("fullName" as const)}
                       />

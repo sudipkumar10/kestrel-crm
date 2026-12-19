@@ -67,7 +67,7 @@ import type {
 export function useActiveWorkspaceKey() {
   const { activeWorkspace, isDemoMode } = useWorkspaceContext();
   const uiWorkspaceId = useUiStore((s) => s.activeWorkspaceId);
-  const workspaceId = activeWorkspace?.workspaceId || uiWorkspaceId || "ws-na-ent";
+  const workspaceId = activeWorkspace?.workspaceId || uiWorkspaceId || "";
   return { workspaceId, isDemoMode };
 }
 

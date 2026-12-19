@@ -36,6 +36,7 @@ import {
   useTestN8nWebhookMutation,
   useToggleSlackRoutingMutation,
 } from "@/hooks/use-crm-mutations";
+import { useWorkspaceContext } from "@/components/providers/workspace-provider";
 import { useUiStore } from "@/stores/ui-store";
 import { QueryErrorBanner, TableRowsSkeleton } from "@/components/ui/skeleton";
 import type { IntegrationItem, SlackChannelMapping } from "@/types/crm";
@@ -78,6 +79,7 @@ function IntegrationIcon({ category }: { category: IntegrationItem["category"] }
 }
 
 export function IntegrationsView() {
+  const { activeWorkspace } = useWorkspaceContext();
   const queryClient = useQueryClient();
   const { workspaceId } = useActiveWorkspaceKey();
   const { data, isLoading, isError, error, refetch } = useIntegrations();
@@ -388,16 +390,25 @@ export function IntegrationsView() {
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-base font-semibold text-foreground">
-                  Northstar Revenue Ops · Slack Enterprise Grid
+                  {activeWorkspace?.name || "Workspace"} · Slack Connect
                 </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${
+                    activeChannelsCount > 0
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-border bg-muted text-muted-foreground"
+                  }`}
+                >
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Online · Webhook Live (HTTPS)</span>
+                  <span>
+                    {activeChannelsCount > 0
+                      ? "Connected · Routes Active"
+                      : "Not Connected"}
+                  </span>
                 </span>
               </div>
               <p className="text-xs text-muted-foreground tabular-nums">
-                Bot: <span className="font-mono text-foreground">@kestrel-concierge</span>{" "}
-                · {activeChannelsCount} of {data.slackMappings.length} channels active ·{" "}
+                {activeChannelsCount} of {data.slackMappings.length} channels active ·{" "}
                 <span className="font-mono text-foreground">{total24hAlerts} events</span>{" "}
                 dispatched in the last 24h
               </p>
@@ -505,7 +516,9 @@ export function IntegrationsView() {
                     colSpan={columns.length}
                     className="h-24 text-center text-xs text-muted-foreground"
                   >
-                    No Slack channel mappings match your search.
+                    {data.slackMappings.length === 0
+                      ? "No Slack channel mappings configured yet. Click Add Channel Mapping to create your first route."
+                      : "No Slack channel mappings match your search."}
                   </TableCell>
                 </TableRow>
               )}

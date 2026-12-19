@@ -292,7 +292,9 @@ export function AnalyticsView() {
               </p>
               <div className="mt-2 flex items-baseline justify-between gap-2">
                 <span className="font-display text-2xl font-bold tabular-nums text-foreground">
-                  {summary.avgFirstResponseSec}s
+                  {summary.avgFirstResponseSec > 0
+                    ? `${summary.avgFirstResponseSec}s`
+                    : "—"}
                 </span>
                 <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary dark:bg-primary/25 dark:text-[#E5B8C4]">
                   SLA &lt; 5s
@@ -313,9 +315,11 @@ export function AnalyticsView() {
                 <span className="font-display text-2xl font-bold tabular-nums text-foreground">
                   {summary.conversionRatePct}%
                 </span>
-                <span className="font-mono text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-                  +{summary.conversionDeltaPct}%
-                </span>
+                {summary.conversionDeltaPct !== 0 && (
+                  <span className="font-mono text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+                    +{summary.conversionDeltaPct}%
+                  </span>
+                )}
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
                 {summary.leadsCaptured30d.toLocaleString()} qualified leads
@@ -377,11 +381,26 @@ export function AnalyticsView() {
           </CardHeader>
           <CardContent className="flex-1 pt-2">
             <div className="h-[280px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={series}
-                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-                >
+              {series.every(
+                (pt) =>
+                  pt.aiQueries === 0 &&
+                  pt.leadsCaptured === 0 &&
+                  pt.escalations === 0
+              ) ? (
+                <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 text-center">
+                  <p className="text-sm font-medium text-foreground">
+                    No analytics activity yet
+                  </p>
+                  <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                    Once conversations and leads arrive in this workspace, trends will appear here automatically.
+                  </p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={series}
+                    margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                  >
                   <defs>
                     <linearGradient id="analyticsPlum" x1="0" y1="0" x2="0" y2="1">
                       <stop
@@ -458,6 +477,7 @@ export function AnalyticsView() {
                   )}
                 </ComposedChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -471,12 +491,22 @@ export function AnalyticsView() {
           </CardHeader>
           <CardContent className="flex-1 pt-2">
             <div className="h-[280px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={channels}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 10, bottom: 0 }}
-                >
+              {channels.every((c) => c.queries === 0 && c.leadsCaptured === 0) ? (
+                <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 text-center">
+                  <p className="text-sm font-medium text-foreground">
+                    No channel data yet
+                  </p>
+                  <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                    Channel performance breakdown will populate as inbound messages are recorded.
+                  </p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={channels}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 10, bottom: 0 }}
+                  >
                   <CartesianGrid
                     strokeDasharray="3 3"
                     horizontal={false}
@@ -506,6 +536,7 @@ export function AnalyticsView() {
                   />
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>

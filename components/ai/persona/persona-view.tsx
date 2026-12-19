@@ -15,7 +15,7 @@ import {
   User,
   Zap,
 } from "lucide-react";
-import { AI_PERSONA_CONFIG } from "@/data/mock-data";
+import { EMPTY_AI_PERSONA_CONFIG } from "@/lib/crm/defaults";
 import {
   useAiPersona,
   useKnowledgeSources,
@@ -202,8 +202,8 @@ function PersonaViewBody({
   };
 
   const handleResetDefaults = () => {
-    setDraft(AI_PERSONA_CONFIG);
-    savePersonaMutation.mutate(AI_PERSONA_CONFIG, {
+    setDraft(EMPTY_AI_PERSONA_CONFIG);
+    savePersonaMutation.mutate(EMPTY_AI_PERSONA_CONFIG, {
       onSuccess: () => {
         showFeedback("Restored default AI Agent Persona configuration");
       },

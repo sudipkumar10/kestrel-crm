@@ -143,6 +143,15 @@ export function KnowledgeIngestionPanel() {
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
             </div>
+          ) : sources.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-8 text-center">
+              <p className="text-xs font-medium text-foreground">
+                No knowledge sources yet
+              </p>
+              <p className="mt-1 max-w-[230px] text-[11px] text-muted-foreground">
+                Crawl a docs URL above or click Add Source to upload files for your AI assistant.
+              </p>
+            </div>
           ) : (
             sources.slice(0, 5).map((src) => {
               const statusStyle =

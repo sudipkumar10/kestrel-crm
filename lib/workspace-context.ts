@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { WORKSPACES } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/server";
 import {
   isSupabaseAdminConfigured,
@@ -127,38 +126,13 @@ export async function getCurrentWorkspaceContext(): Promise<WorkspaceContextData
     cookieStore.get(WORKSPACE_COOKIE_NAME)?.value ?? null;
 
   if (!isSupabaseConfigured()) {
-    const demoMemberships: WorkspaceMembershipSummary[] = WORKSPACES.map(
-      (ws) => ({
-        membershipId: `demo-${ws.id}`,
-        workspaceId: ws.id,
-        name: ws.name,
-        slug: ws.id,
-        industry: "B2B SaaS & Enterprise Cloud",
-        region: ws.region,
-        planLabel: ws.plan,
-        role: "super_admin",
-        moduleAccess: DEMO_MODULES,
-      })
-    );
-
-    const activeWorkspace =
-      demoMemberships.find((m) => m.workspaceId === preferredWorkspaceId) ??
-      demoMemberships[0] ??
-      null;
-
     return {
       isDemoMode: true,
-      isAuthenticated: true,
-      user: {
-        id: "demo-user-mv",
-        email: "marcus.vance@kestrelcrm.io",
-        fullName: "Marcus Vance",
-        initials: "MV",
-        avatarUrl: null,
-      },
-      memberships: demoMemberships,
-      activeWorkspace,
-      activeRole: "super_admin",
+      isAuthenticated: false,
+      user: null,
+      memberships: [],
+      activeWorkspace: null,
+      activeRole: null,
       moduleAccess: DEMO_MODULES,
     };
   }

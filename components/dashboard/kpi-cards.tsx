@@ -25,9 +25,11 @@ export function KpiCards({ summary, series }: KpiCardsProps) {
             <p className="text-xs font-medium text-muted-foreground">
               Total Conversations
             </p>
-            <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-              <ArrowUpRight className="h-3 w-3" />+{summary.conversationsDeltaPct}%
-            </span>
+            {summary.conversationsDeltaPct !== 0 && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+                <ArrowUpRight className="h-3 w-3" />+{summary.conversationsDeltaPct}%
+              </span>
+            )}
           </div>
 
           <div className="mt-2.5 flex items-end justify-between gap-3">
@@ -74,7 +76,11 @@ export function KpiCards({ summary, series }: KpiCardsProps) {
                 {summary.leadsCaptured30d.toLocaleString()}
               </p>
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                +{summary.leadsDeltaPct}% vs. previous period
+                {summary.leadsDeltaPct !== 0
+                  ? `+${summary.leadsDeltaPct}% vs. previous period`
+                  : summary.leadsCaptured30d === 0
+                  ? "No leads added yet"
+                  : "Current period total"}
               </p>
             </div>
             <div className="h-10 w-20 shrink-0">
@@ -111,13 +117,17 @@ export function KpiCards({ summary, series }: KpiCardsProps) {
               <p className="font-display text-2xl font-bold tabular-nums text-foreground">
                 {summary.escalationRatePct}%
               </p>
-              <span className="inline-flex items-center gap-0.5 text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-                <ArrowDownRight className="h-3.5 w-3.5" />
-                {summary.escalationDeltaPct}%
-              </span>
+              {summary.escalationDeltaPct !== 0 && (
+                <span className="inline-flex items-center gap-0.5 text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+                  <ArrowDownRight className="h-3.5 w-3.5" />
+                  {summary.escalationDeltaPct}%
+                </span>
+              )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {summary.resolutionRatePct}% resolved without human handoff
+              {summary.totalConversations === 0
+                ? "No escalations recorded"
+                : `${summary.resolutionRatePct}% resolved without human handoff`}
             </p>
           </div>
         </CardContent>
@@ -139,7 +149,9 @@ export function KpiCards({ summary, series }: KpiCardsProps) {
               ${summary.valueSavedUsd.toLocaleString()}
             </p>
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              Avg response {summary.avgFirstResponseSec}s · $60/hr SDR benchmark
+              {summary.avgFirstResponseSec > 0
+                ? `Avg response ${summary.avgFirstResponseSec}s · $60/hr benchmark`
+                : "Awaiting live conversation data"}
             </p>
           </div>
         </CardContent>

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useCreateLeadMutation } from "@/hooks/use-crm-mutations";
+import { useTeamMembers } from "@/hooks/use-crm-data";
+import { useWorkspaceContext } from "@/components/providers/workspace-provider";
 import { useUiStore } from "@/stores/ui-store";
 import type {
   ChannelType,
@@ -27,13 +29,6 @@ const STAGES: DealStage[] = [
   "Closed Won",
 ];
 
-const OWNERS = [
-  "Marcus Vance",
-  "Claire Donovan",
-  "Tariq Al-Mansoor",
-  "Julia Lindstrom",
-];
-
 const CHANNELS: ChannelType[] = [
   "Web Chat",
   "Slack Connect",
@@ -50,19 +45,32 @@ function getInitials(name: string) {
 
 export function NewLeadDialog() {
   const createLeadMutation = useCreateLeadMutation();
+  const { data: teamMembers } = useTeamMembers();
+  const { user } = useWorkspaceContext();
   const activeCrmModal = useUiStore((s) => s.activeCrmModal);
   const setActiveCrmModal = useUiStore((s) => s.setActiveCrmModal);
+
+  const OWNERS = React.useMemo(() => {
+    const names = Array.from(
+      new Set(
+        [user?.fullName, ...teamMembers.map((m) => m.name)].filter(
+          (n): n is string => Boolean(n && n.trim())
+        )
+      )
+    );
+    return names.length > 0 ? names : ["Unassigned"];
+  }, [teamMembers, user?.fullName]);
 
   const [name, setName] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [company, setCompany] = React.useState("");
   const [niche, setNiche] = React.useState("Cloud Infrastructure");
   const [email, setEmail] = React.useState("");
-  const [phone, setPhone] = React.useState("+1 (415) 555-0192");
-  const [estimatedValue, setEstimatedValue] = React.useState("75000");
-  const [leadScore, setLeadScore] = React.useState("82");
-  const [dealStage, setDealStage] = React.useState<DealStage>("Qualified");
-  const [owner, setOwner] = React.useState("Marcus Vance");
+  const [phone, setPhone] = React.useState("");
+  const [estimatedValue, setEstimatedValue] = React.useState("0");
+  const [leadScore, setLeadScore] = React.useState("50");
+  const [dealStage, setDealStage] = React.useState<DealStage>("New Lead");
+  const [owner, setOwner] = React.useState(user?.fullName ?? "Unassigned");
   const [channel, setChannel] = React.useState<ChannelType>("Web Chat");
 
   const open = activeCrmModal === "new-lead";

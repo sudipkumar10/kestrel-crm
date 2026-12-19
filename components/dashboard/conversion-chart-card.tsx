@@ -12,8 +12,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 import type { DailyMetricPoint } from "@/types/crm";
 import { useUiStore } from "@/stores/ui-store";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -196,12 +199,39 @@ export function ConversionChartCard({
           )}
         </div>
 
-        <div className="h-[290px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart
-              data={series}
-              margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-            >
+        <div className="relative h-[290px] w-full">
+          {series.every(
+            (pt) =>
+              pt.aiQueries === 0 &&
+              pt.leadsCaptured === 0 &&
+              pt.escalations === 0 &&
+              pt.pipelineUsd === 0
+          ) ? (
+            <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 text-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary dark:text-[#E5B8C4]">
+                <BarChart3 className="h-5 w-5" />
+              </div>
+              <p className="mt-3 text-sm font-medium text-foreground">
+                No activity data yet
+              </p>
+              <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                Add your first lead or upload a knowledge source to start tracking AI queries, escalations, and conversion trends.
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <Button asChild size="sm">
+                  <Link href="/crm/contacts">Add your first lead</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/ai/knowledge-base">Upload knowledge source</Link>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={series}
+                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+              >
               <defs>
                 <linearGradient id="plumArea" x1="0" y1="0" x2="0" y2="1">
                   <stop
@@ -317,6 +347,7 @@ export function ConversionChartCard({
               )}
             </ComposedChart>
           </ResponsiveContainer>
+          )}
         </div>
       </CardContent>
     </Card>

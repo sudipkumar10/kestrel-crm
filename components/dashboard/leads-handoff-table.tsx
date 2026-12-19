@@ -259,9 +259,28 @@ export function LeadsHandoffTable({ onSelectLead }: LeadsHandoffTableProps) {
               <TableRow>
                 <TableCell
                   colSpan={columns.length}
-                  className="h-24 text-center text-xs text-muted-foreground"
+                  className="h-28 text-center"
                 >
-                  No lead hand-offs match your current filter.
+                  {contacts.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center gap-2 py-2">
+                      <p className="text-xs font-medium text-foreground">
+                        No leads in this workspace yet
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Add your first lead in CRM Contacts to track scores and Slack hand-offs.
+                      </p>
+                      <Link
+                        href="/crm/contacts"
+                        className="mt-1 inline-flex items-center rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+                      >
+                        Add your first lead
+                      </Link>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      No lead hand-offs match your current filter.
+                    </span>
+                  )}
                 </TableCell>
               </TableRow>
             )}

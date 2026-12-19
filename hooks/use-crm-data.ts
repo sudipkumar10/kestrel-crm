@@ -2,27 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
-  ACTIVITY_TIMELINE,
-  AI_PERSONA_CONFIG,
-  BILLING_SUMMARY,
-  CONTACTS_LEADS,
-  CONVERSATION_THREADS,
-  DEALS_PIPELINE,
-  INTEGRATIONS_LIST,
-  KNOWLEDGE_CHUNKS_BY_SOURCE,
-  KNOWLEDGE_SOURCES,
-  N8N_WORKFLOWS,
-  PLAYGROUND_PRESETS,
-  SLACK_MAPPINGS,
-  TASKS_LIST,
-  TEAM_MEMBERS,
-  WEBHOOK_ENDPOINTS,
-  WORKFLOW_EXECUTIONS,
-  WORKSPACE_API_KEYS,
-  WORKSPACE_NOTIFICATIONS,
-  WORKSPACE_SETTINGS,
-  WORKSPACES,
-} from "@/data/mock-data";
+  DEFAULT_INTEGRATION_CATALOG,
+  EMPTY_AI_PERSONA_CONFIG,
+  EMPTY_BILLING_SUMMARY,
+  EMPTY_WORKSPACE_SETTINGS,
+  PLAYGROUND_PROMPT_TEMPLATES,
+} from "@/lib/crm/defaults";
 import {
   fetchActivityTimelineQuery,
   fetchAiPersonaQuery,
@@ -60,7 +45,7 @@ export function useWorkspaces() {
     queryFn: () => fetchWorkspacesQuery(isDemoMode),
     staleTime: isDemoMode ? Infinity : 60_000,
   });
-  return { ...query, data: query.data ?? WORKSPACES };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useDashboardMetrics(
@@ -95,7 +80,7 @@ export function useContacts() {
     queryFn: () => fetchContactsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? CONTACTS_LEADS };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useDeals() {
@@ -105,7 +90,7 @@ export function useDeals() {
     queryFn: () => fetchDealsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? DEALS_PIPELINE };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useConversations() {
@@ -115,7 +100,7 @@ export function useConversations() {
     queryFn: () => fetchConversationsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? CONVERSATION_THREADS };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useTasks() {
@@ -125,7 +110,7 @@ export function useTasks() {
     queryFn: () => fetchTasksQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? TASKS_LIST };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useActivityTimeline() {
@@ -135,7 +120,7 @@ export function useActivityTimeline() {
     queryFn: () => fetchActivityTimelineQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? ACTIVITY_TIMELINE };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useKnowledgeSources() {
@@ -145,7 +130,7 @@ export function useKnowledgeSources() {
     queryFn: () => fetchKnowledgeSourcesQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? KNOWLEDGE_SOURCES };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useKnowledgeChunks() {
@@ -155,7 +140,7 @@ export function useKnowledgeChunks() {
     queryFn: () => fetchKnowledgeChunksQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? KNOWLEDGE_CHUNKS_BY_SOURCE };
+  return { ...query, data: query.data ?? {} };
 }
 
 export function usePlaygroundPresets() {
@@ -164,7 +149,7 @@ export function usePlaygroundPresets() {
     queryFn: fetchPlaygroundPresetsQuery,
     staleTime: Infinity,
   });
-  return { ...query, data: query.data ?? PLAYGROUND_PRESETS };
+  return { ...query, data: query.data ?? PLAYGROUND_PROMPT_TEMPLATES };
 }
 
 export function useAiPersona() {
@@ -174,7 +159,7 @@ export function useAiPersona() {
     queryFn: () => fetchAiPersonaQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? AI_PERSONA_CONFIG };
+  return { ...query, data: query.data ?? EMPTY_AI_PERSONA_CONFIG };
 }
 
 export function useWorkflows() {
@@ -184,7 +169,7 @@ export function useWorkflows() {
     queryFn: () => fetchWorkflowsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? N8N_WORKFLOWS };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useWorkflowExecutions() {
@@ -194,7 +179,7 @@ export function useWorkflowExecutions() {
     queryFn: () => fetchWorkflowExecutionsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? WORKFLOW_EXECUTIONS };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useWebhookEndpoints() {
@@ -204,7 +189,7 @@ export function useWebhookEndpoints() {
     queryFn: () => fetchWebhookEndpointsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? WEBHOOK_ENDPOINTS };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useIntegrations() {
@@ -217,8 +202,8 @@ export function useIntegrations() {
   return {
     ...query,
     data: query.data ?? {
-      slackMappings: SLACK_MAPPINGS,
-      integrations: INTEGRATIONS_LIST,
+      slackMappings: [],
+      integrations: DEFAULT_INTEGRATION_CATALOG,
     },
   };
 }
@@ -230,7 +215,7 @@ export function useTeamMembers() {
     queryFn: () => fetchTeamMembersQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? TEAM_MEMBERS };
+  return { ...query, data: query.data ?? [] };
 }
 
 export function useBillingSummary() {
@@ -240,7 +225,7 @@ export function useBillingSummary() {
     queryFn: () => fetchBillingSummaryQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? BILLING_SUMMARY };
+  return { ...query, data: query.data ?? EMPTY_BILLING_SUMMARY };
 }
 
 export function useWorkspaceSettings() {
@@ -250,7 +235,7 @@ export function useWorkspaceSettings() {
     queryFn: () => fetchWorkspaceSettingsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? WORKSPACE_SETTINGS };
+  return { ...query, data: query.data ?? EMPTY_WORKSPACE_SETTINGS };
 }
 
 export function useApiKeys() {
@@ -262,11 +247,7 @@ export function useApiKeys() {
   });
   return {
     ...query,
-    data:
-      query.data ??
-      (isLiveSupabaseWorkspace(workspaceId, isDemoMode)
-        ? []
-        : WORKSPACE_API_KEYS),
+    data: query.data ?? [],
   };
 }
 
@@ -277,5 +258,5 @@ export function useNotifications() {
     queryFn: () => fetchNotificationsQuery(workspaceId, isDemoMode),
     staleTime: useLiveStaleTime(workspaceId, isDemoMode),
   });
-  return { ...query, data: query.data ?? WORKSPACE_NOTIFICATIONS };
+  return { ...query, data: query.data ?? [] };
 }

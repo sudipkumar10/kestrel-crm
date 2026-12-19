@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useCreateDealMutation } from "@/hooks/use-crm-mutations";
+import { useTeamMembers } from "@/hooks/use-crm-data";
+import { useWorkspaceContext } from "@/components/providers/workspace-provider";
 import { useUiStore } from "@/stores/ui-store";
 import type { DealItem, DealStage } from "@/types/crm";
 import {
@@ -31,27 +33,33 @@ const STAGE_PROBABILITY: Record<DealStage, number> = {
   "Closed Won": 100,
 };
 
-const OWNERS = [
-  "Marcus Vance",
-  "Claire Donovan",
-  "Tariq Al-Mansoor",
-  "Julia Lindstrom",
-];
-
 export function NewDealDialog() {
   const createDealMutation = useCreateDealMutation();
+  const { data: teamMembers } = useTeamMembers();
+  const { user } = useWorkspaceContext();
   const activeCrmModal = useUiStore((s) => s.activeCrmModal);
   const setActiveCrmModal = useUiStore((s) => s.setActiveCrmModal);
 
+  const OWNERS = React.useMemo(() => {
+    const names = Array.from(
+      new Set(
+        [user?.fullName, ...teamMembers.map((m) => m.name)].filter(
+          (n): n is string => Boolean(n && n.trim())
+        )
+      )
+    );
+    return names.length > 0 ? names : ["Unassigned"];
+  }, [teamMembers, user?.fullName]);
+
   const [title, setTitle] = React.useState("");
   const [company, setCompany] = React.useState("");
-  const [niche, setNiche] = React.useState("Cloud Infrastructure");
+  const [niche, setNiche] = React.useState("Enterprise SaaS");
   const [contactName, setContactName] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
-  const [value, setValue] = React.useState("85000");
-  const [stage, setStage] = React.useState<DealStage>("Qualified");
-  const [owner, setOwner] = React.useState("Marcus Vance");
-  const [closeDate, setCloseDate] = React.useState("2027-02-15");
+  const [value, setValue] = React.useState("0");
+  const [stage, setStage] = React.useState<DealStage>("New Lead");
+  const [owner, setOwner] = React.useState(user?.fullName ?? "Unassigned");
+  const [closeDate, setCloseDate] = React.useState("");
   const [aiAssisted, setAiAssisted] = React.useState(true);
 
   const open = activeCrmModal === "new-deal";

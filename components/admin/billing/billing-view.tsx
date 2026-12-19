@@ -311,7 +311,11 @@ export function BillingView() {
                   <CardTitle className="text-base">{billing.planName}</CardTitle>
                   <CardDescription className="mt-1 flex items-center gap-1.5">
                     <CalendarClock className="h-3.5 w-3.5" />
-                    <span>Next renewal: {billing.renewalDate}</span>
+                    <span>
+                      {billing.renewalDate
+                        ? `Next renewal: ${billing.renewalDate}`
+                        : "No active billing cycle yet"}
+                    </span>
                   </CardDescription>
                 </div>
                 <span className="rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary dark:text-[#E5B8C4] whitespace-nowrap">
@@ -332,25 +336,42 @@ export function BillingView() {
                 </div>
 
                 <div className="rounded-md border border-border bg-muted/30 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-foreground flex items-center gap-1.5">
-                      <CreditCard className="h-3.5 w-3.5 text-primary dark:text-[#D18B9F]" />
-                      <span>
-                        {billing.paymentMethodBrand} ending in{" "}
-                        <span className="font-mono font-semibold">
-                          {billing.paymentMethodLast4}
+                  {billing.paymentMethodLast4 ? (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-foreground flex items-center gap-1.5">
+                        <CreditCard className="h-3.5 w-3.5 text-primary dark:text-[#D18B9F]" />
+                        <span>
+                          {billing.paymentMethodBrand || "Card"} ending in{" "}
+                          <span className="font-mono font-semibold">
+                            {billing.paymentMethodLast4}
+                          </span>
                         </span>
                       </span>
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      Exp {billing.paymentMethodExpiry}
-                    </span>
-                  </div>
+                      {billing.paymentMethodExpiry && (
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          Exp {billing.paymentMethodExpiry}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-muted-foreground flex items-center gap-1.5">
+                        <CreditCard className="h-3.5 w-3.5" />
+                        <span>No payment method on file</span>
+                      </span>
+                    </div>
+                  )}
                   <p className="text-[11px] text-muted-foreground">
-                    Receipts sent to{" "}
-                    <span className="font-mono text-foreground">
-                      {billing.billingEmail}
-                    </span>
+                    {billing.billingEmail ? (
+                      <>
+                        Receipts sent to{" "}
+                        <span className="font-mono text-foreground">
+                          {billing.billingEmail}
+                        </span>
+                      </>
+                    ) : (
+                      "Add a billing email when configuring payment details."
+                    )}
                   </p>
                 </div>
 

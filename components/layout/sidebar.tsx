@@ -72,8 +72,8 @@ export function Sidebar() {
   const { user, activeRole, signOut } = useWorkspaceContext();
   const [signedOutNotice, setSignedOutNotice] = React.useState(false);
 
-  const userName = user?.fullName ?? "Marcus Vance";
-  const userInitials = user?.initials ?? "MV";
+  const userName = user?.fullName ?? "Workspace User";
+  const userInitials = user?.initials ?? "U";
   const userRoleLabel = getRoleDisplayLabel(activeRole);
 
   const renderNavContent = (isMobileDrawer: boolean) => {
