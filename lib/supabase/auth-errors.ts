@@ -52,7 +52,7 @@ export function formatAuthError(
   const lower = message.toLowerCase();
   const codeLower = (code ?? "").toLowerCase();
 
-  // 1. Supabase / Resend email send rate limits
+  // 1. Supabase / Brevo email send rate limits
   if (
     codeLower === "over_email_send_rate_limit" ||
     codeLower === "over_request_rate_limit" ||
@@ -70,9 +70,9 @@ export function formatAuthError(
     };
   }
 
-  // 2. SMTP / Resend mail delivery issues
+  // 2. SMTP / Brevo mail delivery issues
   if (
-    /smtp|error sending .*mail|error sending .*email|mail server|econnrefused|535|550|421|resend/i.test(
+    /smtp|error sending .*mail|error sending .*email|mail server|econnrefused|535|550|421|brevo|sendinblue/i.test(
       lower
     ) ||
     (codeLower === "unexpected_failure" && /email|mail/i.test(lower))
@@ -82,7 +82,7 @@ export function formatAuthError(
       code: code ?? "smtp_delivery_error",
       retryAfterSeconds: 60,
       message:
-        "We could not dispatch the verification email due to an SMTP delivery issue. Wait a few seconds before resending (or verify Resend Custom SMTP in Supabase), or sign in with Password or Google.",
+        "We could not dispatch the verification email due to an SMTP delivery issue. Wait a few seconds before resending (or verify Brevo Custom SMTP in Supabase), or sign in with Password or Google.",
     };
   }
 

@@ -6,17 +6,25 @@ if (typeof window !== "undefined") {
   );
 }
 
-const RESEND_ENDPOINT = "https://api.resend.com/emails";
-const PLACEHOLDER_KEYS = new Set(["", "MY_RESEND_API_KEY", "YOUR_RESEND_API_KEY"]);
+const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+const DEFAULT_FROM_NAME = "Kestrel CRM";
+const PLACEHOLDER_KEYS = new Set([
+  "",
+  "MY_BREVO_API_KEY",
+  "YOUR_BREVO_API_KEY",
+]);
 const PLACEHOLDER_FROM = new Set([
   "",
-  "Kestrel CRM <noreply@yourdomain.com>",
   "noreply@yourdomain.com",
+  "Kestrel CRM <noreply@yourdomain.com>",
+  "MY_BREVO_FROM_EMAIL",
+  "YOUR_BREVO_FROM_EMAIL",
 ]);
 
 export interface ResendConfig {
   apiKey: string;
   fromEmail: string;
+  fromName: string;
 }
 
 export interface SendTransactionalEmailInput {
@@ -39,9 +47,10 @@ export type SendTransactionalEmailResult =
       error: string;
     };
 
-function getResendConfig(): ResendConfig | null {
-  const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
-  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() ?? "";
+function getBrevoConfig(): ResendConfig | null {
+  const apiKey = process.env.BREVO_API_KEY?.trim() ?? "";
+  const fromEmail = process.env.BREVO_FROM_EMAIL?.trim() ?? "";
+  const fromName = process.env.BREVO_FROM_NAME?.trim() || DEFAULT_FROM_NAME;
 
   if (!apiKey || PLACEHOLDER_KEYS.has(apiKey)) {
     return null;
@@ -51,11 +60,11 @@ function getResendConfig(): ResendConfig | null {
     return null;
   }
 
-  return { apiKey, fromEmail };
+  return { apiKey, fromEmail, fromName };
 }
 
 export function isResendConfigured(): boolean {
-  return getResendConfig() !== null;
+  return getBrevoConfig() !== null;
 }
 
 export function escapeEmailHtml(value: string): string {
@@ -160,21 +169,25 @@ export function renderKestrelEmailHtml(params: {
 export async function sendTransactionalEmail(
   input: SendTransactionalEmailInput
 ): Promise<SendTransactionalEmailResult> {
-  const config = getResendConfig();
+  const config = getBrevoConfig();
 
   if (!config) {
     console.warn(
-      "[Resend] Email skipped: configure RESEND_API_KEY and a verified RESEND_FROM_EMAIL to enable transactional emails."
+      "[Brevo] Email skipped: configure BREVO_API_KEY and a verified BREVO_FROM_EMAIL to enable transactional emails."
     );
     return {
       ok: false,
       skipped: true,
-      error: "RESEND_API_KEY or RESEND_FROM_EMAIL is not configured.",
+      error: "BREVO_API_KEY or BREVO_FROM_EMAIL is not configured.",
     };
   }
 
   const recipients = Array.isArray(input.to) ? input.to : [input.to];
-  const cleanRecipients = recipients.map((r) => r.trim()).filter(Boolean);
+  const cleanRecipients = recipients
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((email) => ({ email }));
+
   if (cleanRecipients.length === 0) {
     return {
       ok: false,
@@ -183,37 +196,44 @@ export async function sendTransactionalEmail(
     };
   }
 
+  const replyToEmail = input.replyTo?.trim();
+
   try {
-    const response = await fetch(RESEND_ENDPOINT, {
+    const response = await fetch(BREVO_ENDPOINT, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
+        accept: "application/json",
+        "content-type": "application/json",
+        "api-key": config.apiKey,
       },
       body: JSON.stringify({
-        from: config.fromEmail,
+        sender: {
+          name: config.fromName,
+          email: config.fromEmail,
+        },
         to: cleanRecipients,
         subject: input.subject,
-        html: input.html,
-        ...(input.text ? { text: input.text } : {}),
-        ...(input.replyTo ? { reply_to: input.replyTo } : {}),
+        htmlContent: input.html,
+        ...(input.text ? { textContent: input.text } : {}),
+        ...(replyToEmail ? { replyTo: { email: replyToEmail } } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });
 
     const data = (await response.json().catch(() => ({}))) as {
-      id?: string;
+      messageId?: string;
       message?: string;
+      code?: string;
       error?: string;
     };
 
-    if (!response.ok || !data.id) {
+    if (!response.ok || !data.messageId) {
       const errorMessage =
         data.message ||
         data.error ||
-        `Resend API returned HTTP ${response.status}.`;
-      console.error("[Resend] Failed to send email:", errorMessage);
+        `Brevo API returned HTTP ${response.status}.`;
+      console.error("[Brevo] Failed to send email:", errorMessage);
       return {
         ok: false,
         skipped: false,
@@ -224,12 +244,12 @@ export async function sendTransactionalEmail(
     return {
       ok: true,
       skipped: false,
-      id: data.id,
+      id: data.messageId,
     };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Network error calling Resend API.";
-    console.error("[Resend] Request error:", message);
+      err instanceof Error ? err.message : "Network error calling Brevo API.";
+    console.error("[Brevo] Request error:", message);
     return {
       ok: false,
       skipped: false,
